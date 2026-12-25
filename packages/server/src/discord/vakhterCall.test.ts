@@ -267,6 +267,7 @@ describe("rights of a Вахтёр turn", () => {
         briefings: new OfficeBriefings(() => false),
         launchPermissions: new LaunchPermissions(),
         isHostOwner: (_hostId: string, _userId: string, name: string) => name === "Olga",
+        isHostPresent: () => true,
         getVakhterHostId: () => call.hostSummary.id,
         getActiveVakhterSpeaker: (hostId: string) => call.session.getActiveSpeaker(hostId),
         resolveOwnerByToken: () => ({ userId: "", displayName: "Olga", hostId: call.hostSummary.id }),

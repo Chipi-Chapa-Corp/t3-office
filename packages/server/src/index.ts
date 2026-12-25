@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,8 +35,8 @@ import {
   type GraffitiStroke,
   type LeaderboardEntry,
   type MinigameEventMessage,
-  type MinigameLeaderboard,
   type OfficeRoom,
+  type PlacedFurniture,
   type ServerMessage,
   type T3Attachment,
   type UploadAttachmentInput,
@@ -142,7 +143,6 @@ export interface OfficeServerOptions {
   readonly host?: string;
   readonly roomName?: string;
   readonly demoMode?: boolean;
-  readonly pinAllByDefault?: boolean;
   readonly tunnelSecret?: string;
   readonly initialT3Url?: string;
   readonly initialT3Token?: string;
@@ -191,7 +191,6 @@ const MAX_CACHED_STATIC_ENTRIES = 200;
 interface CachedStaticAsset {
   readonly mtimeMs: number;
   readonly size: number;
-  readonly etag: string;
   readonly raw: Buffer;
   br?: Buffer;
   gz?: Buffer;
@@ -206,11 +205,9 @@ function getCachedStaticAsset(filePath: string, stat: fs.Stats): CachedStaticAss
     return cached;
   }
   const raw = fs.readFileSync(filePath);
-  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   const entry: CachedStaticAsset = {
     mtimeMs: stat.mtimeMs,
     size: stat.size,
-    etag,
     raw,
   };
   if (staticAssetCache.size >= MAX_CACHED_STATIC_ENTRIES) {
@@ -322,6 +319,46 @@ function isSafeDirectAssetPath(targetPath: string): boolean {
   return ALLOWED_DIRECT_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
+type Spot = Pick<AvatarState, "x" | "y">;
+
+function flyTowards<Person extends Spot>({ from, target, facing, defaultReach, maxReach, others, mayPass }: {
+  readonly from: Spot;
+  readonly target: Spot;
+  readonly facing: Facing;
+  readonly defaultReach: number;
+  readonly maxReach: number;
+  readonly others: readonly Person[];
+  readonly mayPass: (from: Spot, to: Spot) => boolean;
+}) {
+  let dx = target.x - from.x;
+  let dy = target.y - from.y;
+  let dist = Math.hypot(dx, dy);
+  if (dist < 4) {
+    const dirByFacing = {
+      up: [0, -1],
+      down: [0, 1],
+      left: [-1, 0],
+      right: [1, 0],
+    } as const;
+    const dir = dirByFacing[facing];
+    dx = dir[0] * defaultReach;
+    dy = dir[1] * defaultReach;
+    dist = defaultReach;
+  }
+  const clampedDist = Math.min(dist, maxReach);
+  const nx = dx / dist;
+  const ny = dy / dist;
+  let to: Spot = from;
+  for (let s = 6; s <= clampedDist; s += 6) {
+    const next = { x: from.x + nx * s, y: from.y + ny * s };
+    if (!mayPass(to, next)) break;
+    to = next;
+    const hitAvatar = others.find((o) => Math.hypot(o.x - next.x, o.y - next.y) <= 24);
+    if (hitAvatar) return { nx, ny, toX: hitAvatar.x, toY: hitAvatar.y, hitAvatar };
+  }
+  return { nx, ny, toX: to.x, toY: to.y, hitAvatar: null };
+}
+
 export interface RunningOfficeServer {
   readonly port: number;
   readonly hosts: HostRegistry;
@@ -339,9 +376,11 @@ export async function startOfficeServer(
   const discord = createDiscordConfig(options.discordClientId, options.discordClientSecret);
   const hosts = new HostRegistry(
     options.stateFile ? new HostStore(options.stateFile) : null,
-    { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
+    { pinAllByDefault: Boolean(options.demoMode) },
   );
-  const lookBook = new LookBook(options.stateFile ? path.join(path.dirname(options.stateFile), "looks.json") : null);
+  const stateDir = options.stateFile ? path.dirname(options.stateFile) : null;
+  const stored = (name: string): string | null => (stateDir ? path.join(stateDir, name) : null);
+  const lookBook = new LookBook(stored("looks.json"));
   const office = new OfficeState(hosts, (carrier, zoneId) => {
     if (zoneId === JANITOR_ID) {
       janitor.putDown(carrier, FACING_ANGLE[carrier.facing], JANITOR_DROP_MS);
@@ -350,9 +389,7 @@ export async function startOfficeServer(
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
-  const officeAttachmentsDir = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "attachments")
-    : null;
+  const officeAttachmentsDir = stored("attachments");
   const recordedAttachmentsByThread = new Map<string, RecordedUserAttachment[]>();
   const recordedAttachmentsIndexPath = officeAttachmentsDir
     ? path.join(officeAttachmentsDir, "thread-attachments.json")
@@ -401,24 +438,16 @@ export async function startOfficeServer(
     deliveredGameMessages.set(deliveryId, { deliveredAt: now, event });
     sendTo(ws, { type: "minigame_delivered", deliveryId });
   };
-  const liveSessionFilePath = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "live-session.json")
-    : null;
+  const liveSessionFilePath = stored("live-session.json");
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
   const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
-  const graffitiFilePath = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "graffiti.json")
-    : null;
-  const launchLog = new LaunchLog(
-    options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
-  );
-  const faultLog = new FaultLog(options.stateFile ? path.join(path.dirname(options.stateFile), "faults.json") : null);
-  const leaderboardFilePath = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "leaderboard.json")
-    : null;
+  const graffitiFilePath = stored("graffiti.json");
+  const launchLog = new LaunchLog(stored("launches.json"));
+  const faultLog = new FaultLog(stored("faults.json"));
+  const leaderboardFilePath = stored("leaderboard.json");
   const leaderboardData: Record<string, LeaderboardEntry[]> = {};
   if (leaderboardFilePath && fs.existsSync(leaderboardFilePath)) {
     try {
@@ -437,13 +466,6 @@ export async function startOfficeServer(
       void 0;
     }
   }
-  const getLeaderboardSnapshot = (): MinigameLeaderboard => {
-    const out: Record<string, LeaderboardEntry[]> = {};
-    for (const [k, list] of Object.entries(leaderboardData)) {
-      out[k] = list.slice(0, 15);
-    }
-    return out;
-  };
   const recordLeaderboardResult = (
     kind: FurnitureKind,
     playerName: string,
@@ -493,7 +515,7 @@ export async function startOfficeServer(
         void 0;
       }
     }
-    broadcast({ type: "leaderboard_sync", leaderboard: getLeaderboardSnapshot() });
+    broadcast({ type: "leaderboard_sync", leaderboard: leaderboardData });
   };
   const graffitiStrokes: GraffitiStroke[] = [];
   if (graffitiFilePath && fs.existsSync(graffitiFilePath)) {
@@ -617,11 +639,7 @@ export async function startOfficeServer(
     if (recordedAttachmentsIndexPath && officeAttachmentsDir) {
       try {
         fs.mkdirSync(officeAttachmentsDir, { recursive: true });
-        const serialized: Record<string, RecordedUserAttachment[]> = {};
-        for (const [k, v] of recordedAttachmentsByThread) {
-          serialized[k] = v;
-        }
-        fs.writeFileSync(recordedAttachmentsIndexPath, JSON.stringify(serialized));
+        fs.writeFileSync(recordedAttachmentsIndexPath, JSON.stringify(Object.fromEntries(recordedAttachmentsByThread)));
       } catch {
         void 0;
       }
@@ -666,9 +684,7 @@ export async function startOfficeServer(
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
-    threadsFile: options.stateFile
-      ? path.join(path.dirname(options.stateFile), "vakhter-threads.json")
-      : null,
+    threadsFile: stored("vakhter-threads.json"),
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
     pollyTts: options.pollyTts ?? null,
@@ -694,9 +710,7 @@ export async function startOfficeServer(
             guildId: options.discordGuildId,
             preferredHostId: options.vakhterHostId,
             allowedUserIds: options.vakhterAllowedUsers,
-            voiceStateFile: options.stateFile
-              ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
-              : undefined,
+            voiceStateFile: stored("vakhter-voice.json") ?? undefined,
             recorder: callRecorder,
             onVoice: (discordUserId, pcm16) => {
               const speaker = office.getAvatars().find(({ id }) => extractDiscordUserId(id) === discordUserId);
@@ -723,9 +737,7 @@ export async function startOfficeServer(
       : null;
 
   const agentSpeech: AgentSpeechQueue = new AgentSpeechQueue({
-    settingsFile: options.stateFile
-      ? path.join(path.dirname(options.stateFile), "agent-speech.json")
-      : null,
+    settingsFile: stored("agent-speech.json"),
     call: {
       isConnected: () => vakhterBot?.isConnected() ?? false,
       isFloorFree: () =>
@@ -811,6 +823,10 @@ export async function startOfficeServer(
     }
   }
 
+  function sayFailure(ws: WebSocket, err: unknown, fallback: string): void {
+    sendTo(ws, { type: "error", message: err instanceof Error ? err.message : fallback });
+  }
+
   function broadcast(message: ServerMessage): void {
     const serialized = JSON.stringify(message);
     for (const ws of clients.values()) {
@@ -820,13 +836,8 @@ export async function startOfficeServer(
     }
   }
 
-  function resolveRoomForThread(hostId: string, threadId: string): OfficeRoom | null {
-    const layout = office.getLayout();
-    const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
-    if (direct) return direct;
-    const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
-    if (!zone?.roomId) return null;
-    return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
+  function showAvatar(avatar: AvatarState | null): void {
+    if (avatar) broadcast({ type: "avatar_updated", avatar });
   }
 
   function canReadThread(socketId: string, hostId: string, threadId: string): boolean {
@@ -836,7 +847,7 @@ export async function startOfficeServer(
     if (isVakhter) return true;
     const avatar = office.getAvatar(avatarIdBySocket.get(socketId) ?? "");
     if (avatar && hosts.isHostOwner(hostId, avatar.id, avatar.name)) return true;
-    const room = resolveRoomForThread(hostId, threadId);
+    const room = findSharedOfficeRoom(office.getLayout(), hostId, threadId);
     return room !== null && !room.isPrivate;
   }
 
@@ -882,11 +893,15 @@ export async function startOfficeServer(
   function unseatAvatarsFromFurniture(furnitureId: string): void {
     for (const avatar of office.getAvatars()) {
       if (avatar.sittingOnId !== furnitureId) continue;
-      const updated = office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null, null);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null, null));
     }
+  }
+
+  function announceInteraction(
+    item: PlacedFurniture,
+    details: Omit<Extract<ServerMessage, { type: "furniture_interaction" }>, "type" | "furnitureId" | "kind">,
+  ): void {
+    broadcast({ type: "furniture_interaction", furnitureId: item.id, kind: item.kind, ...details });
   }
 
   function performFurnitureInteraction(params: {
@@ -916,18 +931,7 @@ export async function startOfficeServer(
       const label = lit ? `♫ ${trackMeta?.title ?? "Vinyl"}` : "Vinyl paused";
       const outcome = lit ? "toggle_on" : "toggle_off";
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId,
-        actorName,
-        outcome,
-        label,
-        lit,
-        track: lit ? activeTrack : null,
-        timestamp: now,
-      });
+      announceInteraction(item, { actorId, actorName, outcome, label, lit, track: lit ? activeTrack : null, timestamp: now });
       activityTracker.recordActivity({
         kind: "jukebox",
         actorName,
@@ -937,7 +941,7 @@ export async function startOfficeServer(
         furnitureId: item.id,
         timestamp: now,
       });
-      return { item: updated, outcome, label, lit, track: lit ? activeTrack : null };
+      return { item: updated, outcome, label };
     }
 
     if (
@@ -962,17 +966,7 @@ export async function startOfficeServer(
             : "Light OFF";
       const outcome = lit ? "toggle_on" : "toggle_off";
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId,
-        actorName,
-        outcome,
-        label,
-        lit,
-        timestamp: now,
-      });
+      announceInteraction(item, { actorId, actorName, outcome, label, lit, timestamp: now });
       activityTracker.recordActivity({
         kind: item.kind,
         actorName,
@@ -980,7 +974,7 @@ export async function startOfficeServer(
         furnitureId: item.id,
         timestamp: now,
       });
-      return { item: toggled, outcome, label, lit };
+      return { item: toggled, outcome, label };
     }
 
     if (item.kind === "slot_machine") {
@@ -1009,17 +1003,7 @@ export async function startOfficeServer(
         outcome = "lose";
         label = `${a} ${b} ${c}`;
       }
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId,
-        actorName,
-        reels,
-        outcome,
-        label,
-        timestamp: now,
-      });
+      announceInteraction(item, { actorId, actorName, reels, outcome, label, timestamp: now });
       activityTracker.recordSlotSpin(item, actorName, reels, outcome, label, now);
       recordLeaderboardResult(
         item.kind,
@@ -1064,10 +1048,7 @@ export async function startOfficeServer(
       const label = targetPersonName
         ? `${pick.name} · Press F to sip`
         : `${pick.name} brewed`;
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
+      announceInteraction(item, {
         actorId: drinkRecipientId ?? actorId,
         actorName: targetPersonName ?? actorName,
         outcome: "effect",
@@ -1089,10 +1070,7 @@ export async function startOfficeServer(
 
     const lent = thingDesk.lendFrom(item.kind, params.targetAvatarId ?? actorId);
     if (lent) {
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
+      announceInteraction(item, {
         actorId: params.targetAvatarId ?? actorId,
         actorName,
         outcome: "effect",
@@ -1108,22 +1086,10 @@ export async function startOfficeServer(
       if (recipientId) {
         const current = office.getAvatar(recipientId);
         nextHolding = !current?.holdingMop;
-        const updatedAvatar = holdMop(recipientId, nextHolding);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
+        showAvatar(holdMop(recipientId, nextHolding));
       }
       const label = nextHolding ? "Grabbed mop & bucket" : "Returned mop to bucket";
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId: recipientId ?? actorId,
-        actorName,
-        outcome: "effect",
-        label,
-        timestamp: now,
-      });
+      announceInteraction(item, { actorId: recipientId ?? actorId, actorName, outcome: "effect", label, timestamp: now });
       activityTracker.recordActivity({
         kind: "mop_bucket",
         actorName,
@@ -1157,16 +1123,7 @@ export async function startOfficeServer(
       chessMoveById.set(item.id, (idx + 1) % script.length);
       const side = idx % 2 === 0 ? "White" : "Black";
       const label = `${side} (${actorName}): ${script[idx]!}`;
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId,
-        actorName,
-        outcome: "effect",
-        label,
-        timestamp: now,
-      });
+      announceInteraction(item, { actorId, actorName, outcome: "effect", label, timestamp: now });
       return { item, outcome: "effect", label };
     }
 
@@ -1179,16 +1136,7 @@ export async function startOfficeServer(
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
     const label = pool[Math.floor(Math.random() * pool.length)]!;
-    broadcast({
-      type: "furniture_interaction",
-      furnitureId: item.id,
-      kind: item.kind,
-      actorId,
-      actorName,
-      outcome: "effect",
-      label,
-      timestamp: now,
-    });
+    announceInteraction(item, { actorId, actorName, outcome: "effect", label, timestamp: now });
     activityTracker.recordActivity({
       kind: item.kind,
       actorName,
@@ -1199,37 +1147,36 @@ export async function startOfficeServer(
     return { item, outcome: "effect", label };
   }
 
-  function proxyAssetUrl(hostId: string, threadId: string, rawUrl: string | null): string | null {
-    if (!rawUrl || rawUrl.trim().length === 0) return null;
-    const trimmed = rawUrl.trim();
-    if (trimmed.startsWith("t3-attachment://")) {
-      const attId = safeDecodeURIComponent(trimmed.slice("t3-attachment://".length));
-      if (!attId) return null;
-      const params = new URLSearchParams({ attachmentId: attId });
+  function assetUrl(hostId: string, threadId: string, url: string, attachment: Record<string, string> = {}): string {
+    if (url.startsWith("t3-attachment://")) {
+      const attId = decodeURIComponent(url.slice("t3-attachment://".length));
+      const params = new URLSearchParams({ attachmentId: attId, ...attachment });
       return `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`;
     }
     if (
-      trimmed.startsWith("data:") ||
-      trimmed.startsWith("http://") ||
-      trimmed.startsWith("https://") ||
-      trimmed.startsWith("/api/hosts/") ||
-      trimmed.startsWith("/api/office-attachments/")
+      url.startsWith("data:") ||
+      url.startsWith("http://") ||
+      url.startsWith("https://") ||
+      url.startsWith("/api/hosts/") ||
+      url.startsWith("/api/office-attachments/")
     ) {
-      return trimmed;
+      return url;
     }
-    const normalized = mediaPathOf(trimmed);
-    if (
-      normalized.startsWith("/") &&
-      !normalized.startsWith("/api/") &&
-      !normalized.startsWith("/demo/")
-    ) {
+    if (url.startsWith("/") && !url.startsWith("/api/") && !url.startsWith("/demo/")) {
       const params = new URLSearchParams({
         threadId,
-        mediaPath: normalized,
+        mediaPath: url,
       });
       return `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`;
     }
-    return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(normalized)}`;
+    return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(url)}`;
+  }
+
+  function proxyAssetUrl(hostId: string, threadId: string, rawUrl: string | null): string | null {
+    if (!rawUrl || rawUrl.trim().length === 0) return null;
+    const trimmed = rawUrl.trim();
+    if (trimmed.startsWith("t3-attachment://") && !safeDecodeURIComponent(trimmed.slice("t3-attachment://".length))) return null;
+    return assetUrl(hostId, threadId, mediaPathOf(trimmed));
   }
 
   function proxyDevices(
@@ -1403,43 +1350,10 @@ export async function startOfficeServer(
     const usedRecordIndices = new Set<number>();
 
     return messages.map((m) => {
-      const rewrittenAttachments = m.attachments.map((att) => {
-        if (att.url.startsWith("t3-attachment://")) {
-          const attId = decodeURIComponent(att.url.slice("t3-attachment://".length));
-          const params = new URLSearchParams({
-            attachmentId: attId,
-            fileName: att.name,
-            mimeType: att.mimeType,
-          });
-          return {
-            ...att,
-            url: `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`,
-          };
-        }
-        if (
-          att.url.startsWith("data:") ||
-          att.url.startsWith("http://") ||
-          att.url.startsWith("https://") ||
-          att.url.startsWith("/api/hosts/") ||
-          att.url.startsWith("/api/office-attachments/")
-        ) {
-          return att;
-        }
-        if (att.url.startsWith("/") && !att.url.startsWith("/api/") && !att.url.startsWith("/demo/")) {
-          const params = new URLSearchParams({
-            threadId,
-            mediaPath: att.url,
-          });
-          return {
-            ...att,
-            url: `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`,
-          };
-        }
-        return {
-          ...att,
-          url: `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(att.url)}`,
-        };
-      });
+      const rewrittenAttachments = m.attachments.map((att) => ({
+        ...att,
+        url: assetUrl(hostId, threadId, att.url, { fileName: att.name, mimeType: att.mimeType }),
+      }));
 
       if (m.role === "user" && rewrittenAttachments.length === 0) {
         const msgText = m.text.trim();
@@ -1671,7 +1585,7 @@ export async function startOfficeServer(
       for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
     },
   });
-  const mail = new Mail(options.stateFile ? path.join(path.dirname(options.stateFile), "mail.json") : null, {
+  const mail = new Mail(stored("mail.json"), {
     isPresent: (personId) => socketsByAvatarId.has(personId),
     newsFor: async (personId, since) => {
       const owned = new Set(hosts.getOwnedHostIds(personId, office.getAvatar(personId)?.name ?? ""));
@@ -1700,14 +1614,21 @@ export async function startOfficeServer(
   }, 1_000);
 
   function showReading(avatarId: string, isReading: boolean): void {
-    const avatar = office.setReading(avatarId, isReading);
-    if (avatar) broadcast({ type: "avatar_updated", avatar });
+    showAvatar(office.setReading(avatarId, isReading));
   }
 
   function getHost(hostId: string): T3HostAdapter {
     const adapter = hosts.getAdapter(hostId);
     if (!adapter) throw new Error("T3 host not found");
     return adapter;
+  }
+
+  async function refreshAndReport(ws: WebSocket, hostId: string): Promise<void> {
+    await hosts.refreshHost(hostId);
+    const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
+    if (summary && !summary.connected && summary.lastError) {
+      sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
+    }
   }
 
   function sendMeetings(socketId: string, ws: WebSocket): void {
@@ -1731,13 +1652,13 @@ export async function startOfficeServer(
   });
   cat.start();
   const thingDesk = new ThingDesk(
-    options.stateFile ? path.dirname(options.stateFile) : null,
+    stateDir,
     office,
     broadcast,
     (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
-  const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
-  const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
+  const arcade = new Arcade(stored("arcade.json"), office, broadcast);
+  const boards = new Boards(stored("boards"), {
     office,
     boardAt: (id) => {
       const item = hosts.getFurnitureById(id);
@@ -1756,7 +1677,7 @@ export async function startOfficeServer(
     broadcast,
   });
 
-  const openPages = new OpenPages(options.stateFile ? path.join(path.dirname(options.stateFile), "shared-pages.json") : null, {
+  const openPages = new OpenPages(stored("shared-pages.json"), {
     ownsHost: (socketId, hostId) => ownsHost(hostId, avatarIdBySocket.get(socketId) ?? ""),
     mayRead: canReadThread,
     list: async (hostId, threadId) => (await hosts.getAdapter(hostId)?.listPages(threadId)) ?? [],
@@ -1784,8 +1705,8 @@ export async function startOfficeServer(
     ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
   });
-  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
-  const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
+  const benches = new Benches(stored("benches.json"));
+  const elsewhereDesk = new ElsewhereDesk(new Chronicles(stored("chronicles.json")), office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -1908,12 +1829,7 @@ export async function startOfficeServer(
     }
   };
   const provisionOfficeMcpAllHosts = (): void => {
-    if (options.demoMode || !mcpPublicOrigin) return;
-    for (const h of hosts.getHostSummaries()) {
-      if (h.connected && h.enabled) {
-        void provisionOfficeMcpForHost(h.id);
-      }
-    }
+    for (const { id } of hosts.getHostSummaries()) void provisionOfficeMcpForHost(id);
   };
 
   hosts.onChange(() => {
@@ -2061,6 +1977,40 @@ export async function startOfficeServer(
     return { ok: true, session };
   }
 
+  async function requireHttpHost(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    url: URL,
+    encodedHostId: string,
+  ): Promise<T3HostAdapter | null> {
+    const auth = await requireHttpDiscordSession(req, res, url);
+    if (!auth.ok) return null;
+    const hostId = safeDecodeURIComponent(encodedHostId);
+    if (!hostId) {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Bad Request");
+      return null;
+    }
+    const adapter = hosts.getAdapter(hostId);
+    if (!adapter) {
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("Host not found");
+    }
+    return adapter;
+  }
+
+  function readDeviceTarget(res: http.ServerResponse, url: URL) {
+    const deviceId = url.searchParams.get("deviceId")?.trim() ?? "";
+    const platformParsed = DevicePlatformSchema.safeParse(url.searchParams.get("platform"));
+    if (!deviceId || !platformParsed.success) {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Missing deviceId or platform");
+      return null;
+    }
+    const hostId = url.searchParams.get("hostDeviceId")?.trim() || undefined;
+    return { deviceId, platform: platformParsed.data, hostId };
+  }
+
   async function handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = safeParseRequestUrl(req);
     if (!url) {
@@ -2079,8 +2029,7 @@ export async function startOfficeServer(
     };
 
     const resolveBrowserRedirectUri = (): string | null => {
-      const configured = (options.publicOrigin ?? process.env.DISCORD_REDIRECT_URI ?? "").trim();
-      if (configured.length > 0) return configured.replace(/\/+$/, "");
+      if (publicOrigin) return publicOrigin.replace(/\/+$/, "");
       const host = typeof req.headers.host === "string" ? req.headers.host.trim() : "";
       if (!host) return null;
       const proto = isSecureRequest(req, publicOrigin) ? "https" : "http";
@@ -2469,38 +2418,15 @@ export async function startOfficeServer(
 
     const deviceStreamMatch = /^\/api\/hosts\/([^/]+)\/device-stream$/.exec(url.pathname);
     if (deviceStreamMatch && req.method === "GET") {
-      const auth = await requireHttpDiscordSession(req, res, url);
-      if (!auth.ok) return;
-      const hostId = safeDecodeURIComponent(deviceStreamMatch[1]!);
-      if (!hostId) {
-        res.writeHead(400, { "Content-Type": "text/plain" });
-        res.end("Bad Request");
-        return;
-      }
-      const adapter = hosts.getAdapter(hostId);
-      if (!adapter) {
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Host not found");
-        return;
-      }
-      const deviceId = url.searchParams.get("deviceId")?.trim() ?? "";
-      const platformParsed = DevicePlatformSchema.safeParse(url.searchParams.get("platform"));
-      const hostDeviceId = url.searchParams.get("hostDeviceId")?.trim() || undefined;
-      if (!deviceId || !platformParsed.success) {
-        res.writeHead(400, { "Content-Type": "text/plain" });
-        res.end("Missing deviceId or platform");
-        return;
-      }
+      const adapter = await requireHttpHost(req, res, url, deviceStreamMatch[1]!);
+      if (!adapter) return;
+      const device = readDeviceTarget(res, url);
+      if (!device) return;
       const abortController = new AbortController();
       const onClose = () => abortController.abort();
       req.on("close", onClose);
       try {
-        const upstream = await adapter.openDeviceMjpegStream({
-          deviceId,
-          platform: platformParsed.data,
-          hostId: hostDeviceId,
-          signal: abortController.signal,
-        });
+        const upstream = await adapter.openDeviceMjpegStream({ ...device, signal: abortController.signal });
         const contentType =
           upstream.headers.get("content-type") ?? "multipart/x-mixed-replace; boundary=frame";
         res.writeHead(200, {
@@ -2540,34 +2466,12 @@ export async function startOfficeServer(
 
     const deviceScreenshotMatch = /^\/api\/hosts\/([^/]+)\/device-screenshot$/.exec(url.pathname);
     if (deviceScreenshotMatch && req.method === "GET") {
-      const auth = await requireHttpDiscordSession(req, res, url);
-      if (!auth.ok) return;
-      const hostId = safeDecodeURIComponent(deviceScreenshotMatch[1]!);
-      if (!hostId) {
-        res.writeHead(400, { "Content-Type": "text/plain" });
-        res.end("Bad Request");
-        return;
-      }
-      const adapter = hosts.getAdapter(hostId);
-      if (!adapter) {
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Host not found");
-        return;
-      }
-      const deviceId = url.searchParams.get("deviceId")?.trim() ?? "";
-      const platformParsed = DevicePlatformSchema.safeParse(url.searchParams.get("platform"));
-      const hostDeviceId = url.searchParams.get("hostDeviceId")?.trim() || undefined;
-      if (!deviceId || !platformParsed.success) {
-        res.writeHead(400, { "Content-Type": "text/plain" });
-        res.end("Missing deviceId or platform");
-        return;
-      }
+      const adapter = await requireHttpHost(req, res, url, deviceScreenshotMatch[1]!);
+      if (!adapter) return;
+      const device = readDeviceTarget(res, url);
+      if (!device) return;
       try {
-        const snap = await adapter.captureDeviceScreenshot({
-          deviceId,
-          platform: platformParsed.data,
-          hostId: hostDeviceId,
-        });
+        const snap = await adapter.captureDeviceScreenshot(device);
         res.writeHead(200, {
           "Content-Type": snap.contentType,
           "Cache-Control": "no-store",
@@ -2664,20 +2568,8 @@ export async function startOfficeServer(
 
     const assetMatch = /^\/api\/hosts\/([^/]+)\/asset$/.exec(url.pathname);
     if (assetMatch && (req.method === "GET" || req.method === "HEAD")) {
-      const auth = await requireHttpDiscordSession(req, res, url);
-      if (!auth.ok) return;
-      const hostId = safeDecodeURIComponent(assetMatch[1]!);
-      if (!hostId) {
-        res.writeHead(400, { "Content-Type": "text/plain" });
-        res.end("Bad Request");
-        return;
-      }
-      const adapter = hosts.getAdapter(hostId);
-      if (!adapter) {
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Host not found");
-        return;
-      }
+      const adapter = await requireHttpHost(req, res, url, assetMatch[1]!);
+      if (!adapter) return;
       const directPath = url.searchParams.get("path");
       const mediaPath = url.searchParams.get("mediaPath");
       const threadId = url.searchParams.get("threadId");
@@ -2880,10 +2772,6 @@ export async function startOfficeServer(
       const id = avatarId.slice("u:discord:".length).trim();
       return id.length > 0 ? id : null;
     }
-    if (avatarId.startsWith("discord:")) {
-      const id = avatarId.slice("discord:".length).trim();
-      return id.length > 0 ? id : null;
-    }
     return null;
   };
 
@@ -2904,10 +2792,7 @@ export async function startOfficeServer(
         avatar.y >= closingRoom.rect.y - pad &&
         avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
       if (!avatar.elsewhere && (inside || (triggerAvatarId && avatar.id === triggerAvatarId))) {
-        const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
-        if (moved) {
-          broadcast({ type: "avatar_updated", avatar: moved });
-        }
+        showAvatar(office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing));
       }
     }
   };
@@ -3224,6 +3109,12 @@ export async function startOfficeServer(
     msg: ClientMessage,
     bindAvatar: (avatarId: string) => void,
   ): Promise<void> {
+    const dropMicrophone = () => {
+      stopDiscordDictation(socketId);
+      voiceRouter.abortSession(socketId);
+      showAvatar(office.setHoldingPtt(avatarId, false));
+    };
+
     if (msg.type === "join") {
       const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
       const effectiveExternalUserId = verifiedSession
@@ -3299,7 +3190,7 @@ export async function startOfficeServer(
         janitor: janitor.getState(),
         composerDrafts: [],
         graffiti: graffitiStrokes,
-        leaderboard: getLeaderboardSnapshot(),
+        leaderboard: leaderboardData,
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
@@ -3372,16 +3263,12 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch));
       return;
     }
 
     if (msg.type === "change_look") {
-      const avatar = office.changeLook(avatarId, msg.look);
-      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      showAvatar(office.changeLook(avatarId, msg.look));
       return;
     }
 
@@ -3400,7 +3287,7 @@ export async function startOfficeServer(
       try {
         await robotCalls.answer(avatarId, msg.askId, msg.answers);
       } catch (err) {
-        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
+        sayFailure(ws, err, "Failed to answer");
         sendAsks(socketId, ws);
       }
       return;
@@ -3415,7 +3302,7 @@ export async function startOfficeServer(
         } else if (msg.type === "say_at_meeting") meetings.say(person, msg.meetingId, msg.text);
         else await meetings.dismiss(person, msg.meetingId, msg.wantsMinutes);
       } catch (err) {
-        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "The meeting failed" });
+        sayFailure(ws, err, "The meeting failed");
       }
       return;
     }
@@ -3426,8 +3313,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "set_do_not_disturb") {
-      const avatar = office.setDoNotDisturb(avatarId, msg.active);
-      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      showAvatar(office.setDoNotDisturb(avatarId, msg.active));
       return;
     }
 
@@ -3459,10 +3345,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "typing_state") {
-      const avatar = office.setTyping(avatarId, msg.typing);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.setTyping(avatarId, msg.typing));
       return;
     }
 
@@ -3472,7 +3355,7 @@ export async function startOfficeServer(
     const canWriteThread = (hostId: string, threadId: string): boolean => {
       if (!hosts.isHostEnabled(hostId)) return false;
       if (isHostOwner(hostId)) return true;
-      const room = resolveRoomForThread(hostId, threadId);
+      const room = findSharedOfficeRoom(office.getLayout(), hostId, threadId);
       return room !== null && hosts.isRoomUnlocked(hostId, room.threadId);
     };
 
@@ -3505,9 +3388,7 @@ export async function startOfficeServer(
       boards.carry(item.id, avatarId);
       const updated = office.setCarriedFurniture(avatarId, item.kind);
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(updated);
       return;
     }
 
@@ -3531,10 +3412,7 @@ export async function startOfficeServer(
       }
       const alreadyCarried = office.getAvatars().some((a) => a.carriedAgentZoneId === msg.zoneId);
       if (alreadyCarried) return;
-      const updated = office.setCarriedAgent(avatarId, msg.zoneId);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(office.setCarriedAgent(avatarId, msg.zoneId));
       return;
     }
 
@@ -3547,54 +3425,18 @@ export async function startOfficeServer(
       const zone = layout.zones.find((z) => z.id === zoneId) ?? null;
       const bodyGrid = buildOfficeNavGrid(layout, hosts.getFurniture(), { includeExterior: true });
       const { x: fromX, y: fromY } = findNearestWalkablePoint(bodyGrid, actor.x, actor.y);
-      let dx = msg.targetX - fromX;
-      let dy = msg.targetY - fromY;
-      let dist = Math.hypot(dx, dy);
-      if (dist < 4) {
-        const dirByFacing = {
-          up: [0, -1],
-          down: [0, 1],
-          left: [-1, 0],
-          right: [1, 0],
-        } as const;
-        const dir = dirByFacing[actor.facing];
-        dx = dir[0] * 160;
-        dy = dir[1] * 160;
-        dist = 160;
-      }
-      const maxDist = 280;
-      const clampedDist = Math.min(dist, maxDist);
-      const nx = dx / dist;
-      const ny = dy / dist;
-      const others = office.getAvatars().filter((a) => a.id !== avatarId);
-      let toX = fromX;
-      let toY = fromY;
-      let hitAvatar: ReturnType<OfficeState["getAvatars"]>[number] | null = null;
-      for (let s = 6; s <= clampedDist; s += 6) {
-        const px = fromX + nx * s;
-        const py = fromY + ny * s;
-        if (!isPointWalkable(px, py, layout, 12)) {
-          break;
-        }
-        if (!isNavPointWalkable(bodyGrid, px, py)) {
-          break;
-        }
-        toX = px;
-        toY = py;
-        const hit = others.find((o) => Math.hypot(o.x - px, o.y - py) <= 24) ?? null;
-        if (hit) {
-          hitAvatar = hit;
-          toX = hit.x;
-          toY = hit.y;
-          break;
-        }
-      }
+      const { nx, ny, toX, toY, hitAvatar } = flyTowards({
+        from: { x: fromX, y: fromY },
+        target: { x: msg.targetX, y: msg.targetY },
+        facing: actor.facing,
+        defaultReach: 160,
+        maxReach: 280,
+        others: office.getAvatars().filter((a) => a.id !== avatarId),
+        mayPass: (_from, to) => isPointWalkable(to.x, to.y, layout, 12) && isNavPointWalkable(bodyGrid, to.x, to.y),
+      });
       const traveled = Math.hypot(toX - fromX, toY - fromY);
       const flightMs = Math.round(Math.max(160, Math.min(560, (traveled / 400) * 1000)));
-      const updatedThrower = office.setCarriedAgent(avatarId, null);
-      if (updatedThrower) {
-        broadcast({ type: "avatar_updated", avatar: updatedThrower });
-      }
+      showAvatar(office.setCarriedAgent(avatarId, null));
       const now = Date.now();
       broadcast({
         type: "agent_thrown",
@@ -3725,8 +3567,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "take_stance") {
-      const avatar = office.takeStance(avatarId, msg.stance);
-      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      showAvatar(office.takeStance(avatarId, msg.stance));
       return;
     }
 
@@ -3762,9 +3603,7 @@ export async function startOfficeServer(
         discordUserId,
         speakerName,
         () => {
-          if (vakhterBot && discordUserId) {
-            vakhterBot.flushSpeakerUtterance(discordUserId);
-          }
+          vakhterBot?.flushSpeakerUtterance(discordUserId);
         },
       );
       if (result === "unavailable") {
@@ -3798,27 +3637,8 @@ export async function startOfficeServer(
       const layout = office.getLayout();
       const fromX = actor.x;
       const fromY = actor.y;
-      let dx = msg.targetX - fromX;
-      let dy = msg.targetY - fromY;
-      let dist = Math.hypot(dx, dy);
-      if (dist < 4) {
-        const dirByFacing = {
-          up: [0, -1],
-          down: [0, 1],
-          left: [-1, 0],
-          right: [1, 0],
-        } as const;
-        const dir = dirByFacing[actor.facing];
-        dx = dir[0] * 140;
-        dy = dir[1] * 140;
-        dist = 140;
-      }
-      const maxDist = 260;
-      const clampedDist = Math.min(dist, maxDist);
-      const nx = dx / dist;
-      const ny = dy / dist;
 
-      const roomContaining = (px: number, py: number) =>
+      const roomContaining = ({ x: px, y: py }: Spot) =>
         layout.rooms.find(
           (r) =>
             px >= r.rect.x &&
@@ -3827,9 +3647,6 @@ export async function startOfficeServer(
             py <= r.rect.y + r.rect.h,
         ) ?? null;
 
-      let toX = fromX;
-      let toY = fromY;
-      let hitAvatar: Pick<AvatarState, "id" | "name" | "x" | "y"> | null = null;
       const others: Array<Pick<AvatarState, "id" | "name" | "x" | "y">> = office
         .getAvatars()
         .filter((a) => a.id !== avatarId);
@@ -3837,41 +3654,27 @@ export async function startOfficeServer(
         const { x, y } = janitor.getState();
         others.push({ id: JANITOR_ID, name: JANITOR_NAME, x, y });
       }
-      const step = 6;
-      for (let s = step; s <= clampedDist; s += step) {
-        const px = fromX + nx * s;
-        const py = fromY + ny * s;
-        if (!isPointInOffice(layout, px, py, 12)) {
-          break;
-        }
-        const prevRoom = roomContaining(toX, toY);
-        const nextRoom = roomContaining(px, py);
-        if (prevRoom?.id !== nextRoom?.id) {
+      const { nx, ny, toX, toY, hitAvatar } = flyTowards({
+        from: actor,
+        target: { x: msg.targetX, y: msg.targetY },
+        facing: actor.facing,
+        defaultReach: 140,
+        maxReach: 260,
+        others,
+        mayPass: (from, to) => {
+          if (!isPointInOffice(layout, to.x, to.y, 12)) return false;
+          const prevRoom = roomContaining(from);
+          const nextRoom = roomContaining(to);
           const crossed = prevRoom ?? nextRoom;
-          if (crossed) {
-            const d = crossed.doorRect;
-            if (px < d.x - 6 || px > d.x + d.w + 6) {
-              break;
-            }
-          }
-        }
-        toX = px;
-        toY = py;
-        const hit = others.find((o) => Math.hypot(o.x - px, o.y - py) <= 24) ?? null;
-        if (hit) {
-          hitAvatar = hit;
-          toX = hit.x;
-          toY = hit.y;
-          break;
-        }
-      }
+          if (prevRoom?.id === nextRoom?.id || !crossed) return true;
+          const d = crossed.doorRect;
+          return to.x >= d.x - 6 && to.x <= d.x + d.w + 6;
+        },
+      });
 
       const traveled = Math.hypot(toX - fromX, toY - fromY);
       const flightMs = Math.round(Math.max(140, Math.min(520, (traveled / 420) * 1000)));
-      const updatedThrower = office.setCarriedFurniture(avatarId, null);
-      if (updatedThrower) {
-        broadcast({ type: "avatar_updated", avatar: updatedThrower });
-      }
+      showAvatar(office.setCarriedFurniture(avatarId, null));
 
       const now = Date.now();
       const hitJanitor = hitAvatar?.id === JANITOR_ID;
@@ -3943,25 +3746,12 @@ export async function startOfficeServer(
 
     if (msg.type === "sit") {
       if (office.isStunned(avatarId)) return;
-      const avatar = office.sitAvatar(
-        avatarId,
-        msg.furnitureId,
-        msg.x,
-        msg.y,
-        msg.rotation,
-        msg.seatSlot ?? null,
-      );
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.sitAvatar(avatarId, msg.furnitureId, msg.x, msg.y, msg.rotation, msg.seatSlot ?? null));
       return;
     }
 
     if (msg.type === "set_personal_t3") {
-      const avatar = office.setPersonalT3(avatarId, msg.hostId);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.setPersonalT3(avatarId, msg.hostId));
       return;
     }
 
@@ -4040,10 +3830,7 @@ export async function startOfficeServer(
             if (!active) {
               stopDiscordDictation(socketId);
             }
-            const updated = office.setHoldingPtt(avatarId, active);
-            if (updated) {
-              broadcast({ type: "avatar_updated", avatar: updated });
-            }
+            showAvatar(office.setHoldingPtt(avatarId, active));
             broadcast({
               type: "voice_status",
               speakerId: avatarId,
@@ -4076,10 +3863,7 @@ export async function startOfficeServer(
 
     if (msg.type === "voice_stop") {
       stopDiscordDictation(socketId);
-      const cleared = office.setHoldingPtt(avatarId, false);
-      if (cleared) {
-        broadcast({ type: "avatar_updated", avatar: cleared });
-      }
+      showAvatar(office.setHoldingPtt(avatarId, false));
       broadcast({
         type: "voice_status",
         speakerId: avatarId,
@@ -4123,12 +3907,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "send_vakhter_message") {
-      stopDiscordDictation(socketId);
-      voiceRouter.abortSession(socketId);
-      const clearedPtt = office.setHoldingPtt(avatarId, false);
-      if (clearedPtt) {
-        broadcast({ type: "avatar_updated", avatar: clearedPtt });
-      }
+      dropMicrophone();
       const avatar = office.getAvatar(avatarId);
       const senderName = avatar?.name ?? "User";
       try {
@@ -4147,10 +3926,7 @@ export async function startOfficeServer(
           }
         }
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to send message to Вахтёр",
-        });
+        sayFailure(ws, err, "Failed to send message to Вахтёр");
       }
       return;
     }
@@ -4170,11 +3946,6 @@ export async function startOfficeServer(
         });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       const avatar = office.getAvatar(avatarId);
       const targetZone = office
         .getLayout()
@@ -4192,12 +3963,8 @@ export async function startOfficeServer(
           : `[${avatar.name}]: ${msg.text}`
         : msg.text;
       try {
-        stopDiscordDictation(socketId);
-        voiceRouter.abortSession(socketId);
-        const clearedPtt = office.setHoldingPtt(avatarId, false);
-        if (clearedPtt) {
-          broadcast({ type: "avatar_updated", avatar: clearedPtt });
-        }
+        const adapter = getHost(msg.hostId);
+        dropMicrophone();
         await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
           adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
         );
@@ -4209,10 +3976,7 @@ export async function startOfficeServer(
         broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to send message",
-        });
+        sayFailure(ws, err, "Failed to send message");
       }
       return;
     }
@@ -4232,12 +3996,8 @@ export async function startOfficeServer(
         });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       try {
+        const adapter = getHost(msg.hostId);
         await adapter.configureThread(msg.threadId, msg.modelSelection);
         const result = await adapter.readThread(msg.threadId);
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result);
@@ -4245,10 +4005,7 @@ export async function startOfficeServer(
         broadcastToThreadReaders(msg.hostId, msg.threadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to configure thread",
-        });
+        sayFailure(ws, err, "Failed to configure thread");
       }
       return;
     }
@@ -4262,18 +4019,9 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Your T3 host is turned off. Turn it back on first." });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       try {
-        stopDiscordDictation(socketId);
-        voiceRouter.abortSession(socketId);
-        const clearedPtt = office.setHoldingPtt(avatarId, false);
-        if (clearedPtt) {
-          broadcast({ type: "avatar_updated", avatar: clearedPtt });
-        }
+        const adapter = getHost(msg.hostId);
+        dropMicrophone();
         const message =
           msg.message?.trim() || msg.attachments?.length
             ? briefings.brief(msg.hostId, msg.message ?? "")
@@ -4303,15 +4051,14 @@ export async function startOfficeServer(
           if (recycled.length > 0) {
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
-          const moved = office.moveAvatar(
-            avatarId,
-            Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
-            Math.round(createdRoom.rect.y + createdRoom.rect.h / 2),
-            "up",
+          showAvatar(
+            office.moveAvatar(
+              avatarId,
+              Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
+              Math.round(createdRoom.rect.y + createdRoom.rect.h / 2),
+              "up",
+            ),
           );
-          if (moved) {
-            broadcast({ type: "avatar_updated", avatar: moved });
-          }
         }
         broadcast({
           type: "thread_created",
@@ -4320,17 +4067,13 @@ export async function startOfficeServer(
           roomId: `room:${msg.hostId}:${threadId}`,
         });
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to launch thread",
-        });
+        sayFailure(ws, err, "Failed to launch thread");
       }
       return;
     }
 
     if (msg.type === "start_mcp_oauth") {
-      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
-      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
+      const effectiveOwnerName = verifiedSessionByWs.get(ws)?.displayName ?? msg.ownerName;
       try {
         const parsedTarget = new URL(msg.mcpUrl.trim());
         if (!allowPrivateHosts && isPrivateOrLocalHostname(parsedTarget.hostname)) {
@@ -4366,17 +4109,13 @@ export async function startOfficeServer(
           state: flow.state,
         });
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to start T3 Connect authorization",
-        });
+        sayFailure(ws, err, "Failed to start T3 Connect authorization");
       }
       return;
     }
 
     if (msg.type === "register_pairing_link") {
-      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
-      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
+      const effectiveOwnerName = verifiedSessionByWs.get(ws)?.displayName ?? msg.ownerName;
       try {
         const parsed = parsePairingLink(msg.pairingInput);
         const parsedUrl = new URL(parsed.baseUrl);
@@ -4413,11 +4152,7 @@ export async function startOfficeServer(
             token: creds.accessToken,
             mcpToken: creds.mcpToken,
           });
-          await hosts.refreshHost(upgradeTarget.id);
-          const summary = hosts.getHostSummaries().find((h) => h.id === upgradeTarget.id);
-          if (summary && !summary.connected && summary.lastError) {
-            sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
-          }
+          await refreshAndReport(ws, upgradeTarget.id);
           return;
         }
 
@@ -4442,24 +4177,15 @@ export async function startOfficeServer(
           ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
         });
-        await hosts.refreshHost(hostId);
-        const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
-        if (summary && !summary.connected && summary.lastError) {
-          sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
-        }
+        await refreshAndReport(ws, hostId);
       } catch (err) {
-        const rawMsg = err instanceof Error ? err.message : "Failed to connect T3 pairing link";
-        sendTo(ws, {
-          type: "error",
-          message: rawMsg,
-        });
+        sayFailure(ws, err, "Failed to connect T3 pairing link");
       }
       return;
     }
 
     if (msg.type === "register_direct_host") {
-      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
-      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
+      const effectiveOwnerName = verifiedSessionByWs.get(ws)?.displayName ?? msg.ownerName;
       try {
         const targetUrl = new URL(msg.baseUrl);
         if (!allowPrivateHosts && isPrivateOrLocalHostname(targetUrl.hostname)) {
@@ -4479,17 +4205,9 @@ export async function startOfficeServer(
           ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
         });
-        await hosts.refreshHost(hostId);
-        const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
-        if (summary && !summary.connected && summary.lastError) {
-          sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
-        }
+        await refreshAndReport(ws, hostId);
       } catch (err) {
-        const rawMsg = err instanceof Error ? err.message : "Failed to register T3 host";
-        sendTo(ws, {
-          type: "error",
-          message: rawMsg,
-        });
+        sayFailure(ws, err, "Failed to register T3 host");
       }
       return;
     }
@@ -4540,18 +4258,10 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Only the room owner can settle this thread." });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       try {
-        await adapter.settleThread(msg.threadId);
+        await getHost(msg.hostId).settleThread(msg.threadId);
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to settle thread",
-        });
+        sayFailure(ws, err, "Failed to settle thread");
         return;
       }
       closeRoom(msg.hostId, msg.threadId, avatarId);
@@ -4633,10 +4343,7 @@ export async function startOfficeServer(
         clearTimeout(prevTimer);
         drinkTimers.delete(avatarId);
       }
-      const updated = office.setDrinkState(avatarId, msg.active, msg.sipsLeft);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(office.setDrinkState(avatarId, msg.active, msg.sipsLeft));
       return;
     }
 
@@ -4658,10 +4365,7 @@ export async function startOfficeServer(
         avatarId,
         setTimeout(() => {
           drinkTimers.delete(avatarId);
-          const done = office.finishDrinkSip(avatarId);
-          if (done) {
-            broadcast({ type: "avatar_updated", avatar: done });
-          }
+          showAvatar(office.finishDrinkSip(avatarId));
         }, 400),
       );
       return;
@@ -4700,10 +4404,7 @@ export async function startOfficeServer(
         now,
       );
       recordLeaderboardResult(item.kind, actorName, msg.score, msg.won, msg.summary, now);
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
+      announceInteraction(item, {
         actorId: avatarId,
         actorName,
         outcome: msg.won ? "jackpot" : msg.score > 0 ? "win" : "lose",
@@ -4769,14 +4470,9 @@ export async function startOfficeServer(
   const boundPort = await new Promise<number>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port, options.host ?? "0.0.0.0", () => {
-      const addr = server.address();
-      if (typeof addr === "object" && addr) {
-        actualBoundPort = addr.port;
-        resolve(addr.port);
-      } else {
-        actualBoundPort = options.port;
-        resolve(options.port);
-      }
+      const { port } = server.address() as AddressInfo;
+      actualBoundPort = port;
+      resolve(port);
     });
   });
 
