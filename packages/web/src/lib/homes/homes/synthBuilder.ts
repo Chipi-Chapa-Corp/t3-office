@@ -1,4 +1,3 @@
-import { defaultLook, type Look } from "@t3-office/protocol";
 import { CEILING, type Window } from "../flat.ts";
 import type { Household } from "../fittings/fitting.ts";
 import { bareWindow, beside, doormat, drawers, fridge, lamp, SEATS, sitOn, stand, steady, stove, tap, toilet } from "../fittings/household.ts";
@@ -8,6 +7,7 @@ import { against, daylight, glow, put } from "../furnishing.ts";
 import { STEP_PADS } from "../props/sizes.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import { LYING, pose } from "../../world/seatPoses.ts";
+import { JUNO } from "./juno.ts";
 import { glowing, keyboard, partsWall, sequencer, solderIron } from "./synthHome.ts";
 
 const HALF_PI = Math.PI / 2;
@@ -21,25 +21,6 @@ const ROOMS = {
   bath: { x0: -1.5, x1: 0.45, z0: -6.3, z1: -4.2, decor: { ...INK, wall: 0xd9b24a, pattern: 3, floor: "tiles", ground: 0x2b3038 } },
 } as const satisfies Readonly<Record<string, Room>>;
 const BED = [0.42, 1].map((out) => pose([0.12, 0.6, out], HALF_PI, LYING));
-const JUNO: Look = {
-  ...defaultLook("Juno"),
-  skin: 0xb0754b,
-  build: "slim",
-  brows: "arched",
-  freckles: "light",
-  hair: "bun",
-  hairColor: 0xd9839a,
-  top: "tee",
-  topColor: 0x4a9a96,
-  topPattern: "stripes",
-  topAccent: 0xf5efe2,
-  bottom: "overalls",
-  bottomColor: 0x24304a,
-  shoes: "boots",
-  shoesColor: 0xe2a63d,
-  headphones: "over-ear",
-  headphonesColor: 0xe59aa0,
-};
 
 export function shapeSynthBuilder(windows: readonly Window[]): Shell {
   return {
@@ -87,9 +68,11 @@ export function synthBuilder(): Household {
         filter: [3.2, 1.6, -3.5],
         speaker: [3.2, 0.9, -0.95],
         plant: [1.7, 1.2, -0.45],
+        rack: against(studio, "right", 1.89, "synth_wall_1"),
+        gap: against(studio, "right", 1.89, "synth_gap"),
       }),
       wall: stand(
-        ...[0, 1, 2].map((i) => against(studio, "right", 0.66 + i * 1.23, `synth_wall_${i % 2}`)),
+        ...[0, 2].map((i) => against(studio, "right", 0.66 + i * 1.23, "synth_wall_0")),
         against(studio, "right", 1.89, "synth_sequencer", { out: 0.02 }),
         ...[0.62, 3.14].map((along) => against(studio, "right", along, "synth_speaker", { scale: [1, 0.8, 1] })),
         put("synth_plant", 1.98, -0.12),

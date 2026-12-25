@@ -3,7 +3,7 @@ import { shapesFromTriangles } from "../physics/deriveSolids.ts";
 import type { Carver } from "./carver.ts";
 import { carveRecipes, joinKits, MATTE_CODE, type PackedGeometry, type PackedKit, packModel, TO_UNIT } from "./kitFormat.ts";
 
-export type Recipes = Readonly<Record<string, () => Carver>>;
+export type Recipes = Readonly<Record<string, () => Pick<Carver, "build" | "buildCaster">>>;
 
 export interface PropPack {
   readonly kit: PackedKit;

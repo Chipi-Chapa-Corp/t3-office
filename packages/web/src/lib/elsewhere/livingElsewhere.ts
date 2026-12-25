@@ -8,30 +8,32 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
-import { ARM, collidePieces, standPiece } from "../venues/livingVenue.ts";
+import { findAtHand } from "../venues/atHand.ts";
+import { collidePieces, standPiece } from "../venues/livingVenue.ts";
 import { glazeRoom } from "../venues/panes.ts";
 import type { Deed, Piece, Ring } from "../venues/venue.ts";
 import type { Opened } from "../venues/venuePackage.ts";
 import { type FloorPiece, type FloorPlan, riseOn } from "../world/floors.ts";
-import { type Fixture, KitBatch } from "../world/kitBatch.ts";
+import { type Fixture, KitBatch, UNCUT } from "../world/kitBatch.ts";
 import { inQuad, type Quad, type Stance } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
+import type { Gaze } from "../world/viewpoint.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
 import { Cast } from "./cast.ts";
 import { Shafts } from "./shafts.ts";
-import type { ElsewhereStore } from "./chronicle.ts";
+import { type ElsewhereStore, noteOfPlace } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
 import { Voices } from "./voices.ts";
 
 export const STANCE: Stance = { x: ELSEWHERE_X * WORLD_SCALE, y: 0, z: 0, rotY: 0 };
 const REACH = ELSEWHERE_REACH * WORLD_SCALE;
 const EVERYWHERE: Quad = { x0: -REACH, x1: REACH, z0: -REACH, z1: REACH };
-const NOWHERE: FloorPiece = { quad: { x0: 1, x1: -1, z0: 1, z1: -1 }, rise: [0, 0, 0, 0] };
+export const NOWHERE: FloorPiece = { quad: { x0: 1, x1: -1, z0: 1, z1: -1 }, rise: [0, 0, 0, 0] };
 const IN_WORLD = new THREE.Matrix4().makeTranslation(STANCE.x, STANCE.y, STANCE.z);
 const CARRIES = 26;
-const REACHES = { down: 0.5, up: 2.2 } as const;
+const STOOPS = 0.5;
 const PLAIN = 0xffffff;
 const START = "start";
 const WAY_OUT = ["⌫", "Back to the town"] as const;
@@ -88,9 +90,11 @@ export class LivingElsewhere {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
-    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "street");
-    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
-    this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
+    const props = [...pieces, ...Object.values(moving)];
+    const batch = new KitBatch(kit, props.map((piece) => standPiece(STANCE, piece)), "sheltered");
+    for (const [index, { tint = PLAIN, isWhole }] of props.entries()) if (isWhole) batch.signal(index, tint, UNCUT);
+    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "sheltered")] : [];
+    this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes, [])];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
     this.root.add(...this.#fixtures.map(({ root }) => root), this.#shafts.root);
     this.root.updateMatrixWorld(true);
@@ -155,14 +159,9 @@ export class LivingElsewhere {
     this.#cast.step(crowd, IN_WORLD, lookOf);
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
-    const [across, up, out] = this.toLocal(feet.x, feet.y, feet.z);
-    const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
-    const effort = (deed: Deed) => away(deed) - 0.3 * Math.cos(Math.atan2(deed.at[0] - across, deed.at[2] - out) - facing);
-    const [nearest] = this.#deeds.filter((deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up).toSorted((a, b) => effort(a) - effort(b));
-    if (!nearest) return null;
-    const { x, y, z } = this.#toWorld(nearest.at);
-    return { ...nearest, away: away(nearest), hint: { at: [x, y, z], keys: [["E", nearest.verb], WAY_OUT] } };
+  deedNear({ x, y, z }: THREE.Vector3, facing: number, gaze: Gaze): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
+    const nearest = findAtHand(this.#deeds, { feet: this.toLocal(x, y, z), ahead: facing, stoops: STOOPS, toWorld: (at) => this.#toWorld(at) }, gaze);
+    return nearest && { ...nearest, hint: { at: nearest.spot, keys: [["E", nearest.verb], WAY_OUT] } };
   }
 
   press(code: string): void {
@@ -189,7 +188,7 @@ export class LivingElsewhere {
     const movers = new Map(Object.entries(moving).map(([name, piece], i) => [name, { index: pieces.length + i, piece }]));
     const place = new THREE.Matrix4();
     const indexOf = (name: string) => movers.get(name)!.index;
-    const noteOf = (name: string) => `${store.where!.place}-${store.where!.copy}-${name}`;
+    const noteOf = (name: string) => noteOfPlace(store.where!.place, store.where!.copy, name);
     const arrival = (name: string) => this.arrival(name);
     return {
       get copy() {
@@ -203,7 +202,7 @@ export class LivingElsewhere {
       move: (name, piece: Piece) => {
         const { index, piece: before } = movers.get(name)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);
-        if (piece.tint !== before.tint) batch.signal(index, piece.tint ?? PLAIN, 0);
+        if (piece.tint !== before.tint) batch.signal(index, piece.tint ?? PLAIN, moving[name]!.isWhole ? UNCUT : 0);
         batch.move(index, standPiece(STANCE, piece));
         movers.set(name, { index, piece });
       },

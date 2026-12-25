@@ -6,7 +6,7 @@ import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import type { RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
-import { hangPatterns } from "./patterns/patternTextures.ts";
+import { hangPatterns, hangTextures } from "./patterns/patternTextures.ts";
 import type { Painted } from "./patterns/sheet.ts";
 import { onRelease } from "../releases.ts";
 
@@ -17,6 +17,7 @@ let blueprint: Blueprint | null = null;
 let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
 let painted: Promise<Parcel<Painted>> | null = null;
 let patterns: Promise<void> | null = null;
+let textures: Promise<void> | null = null;
 let crew = new Crew();
 
 onRelease(() => {
@@ -24,13 +25,22 @@ onRelease(() => {
   kit = null;
   painted = null;
   patterns = null;
+  textures = null;
   keptTown = Promise.resolve(null);
   keptBlueprint = Promise.resolve(null);
   blueprint = null;
   rehearsal = Promise.resolve(null);
 });
 
+function orderTextures(): void {
+  textures ??= crew.paintTextures().then(
+    (parcel) => hangTextures(openParcel(parcel)),
+    () => void (textures = null),
+  );
+}
+
 async function carveOnApproach(names: readonly string[]): Promise<PackedKit> {
+  orderTextures();
   return openParcel(await crew.carveModels(names));
 }
 

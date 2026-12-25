@@ -15,6 +15,7 @@ import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
 import { type Address, type Building, type Disc, inQuad, type Placement, type Quad, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
 import { HOUSES } from "./houses/open/addresses.ts";
 import { wallsOf } from "./houses/open/houseWalls.ts";
+import { HALL_COVERS, isLarge } from "./houses/large/hallCover.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
@@ -62,9 +63,11 @@ export function collideDoorway({ building, doorX }: Shop): Collider {
 }
 
 function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
+  const { address } = building;
   const [half, passage] = [building.w / 2, DOOR.w / 2 - DOOR.jamb];
-  const wall = (x0: number, x1: number, z0: number, z1: number) => collideBlock(building, x0, x1, z0, z1, WALL_TOP);
+  const wall = (x0: number, x1: number, z0: number, z1: number) => collideBlock(building, x0, x1, z0, z1, address ? SHOP.height : WALL_TOP);
   return [
+    ...(address ? collideOpenHouse(building, address) : []),
     wall(-half - SIDE_RELIEF, -halfWidth, -building.d, 0),
     wall(halfWidth, half + SIDE_RELIEF, -building.d, 0),
     wall(-half, half, -building.d - BACK_RELIEF, back),
@@ -92,12 +95,13 @@ function collideStoop(building: Building): Collider[] {
 
 function collideOpenHouse(building: Building, address: Address): Collider[] {
   const { plan, tenants } = HOUSES[address];
-  return [...wallsOf(building, plan, tenants), ...collideBay(building)];
+  return [...wallsOf(building, plan, tenants), ...(plan.stair.from === "street" ? collideBay(building) : [])];
 }
 
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign, address } = building;
   if (address) return collideOpenHouse(building, address);
+  if (isLarge(kind)) return HALL_COVERS[kind].map(({ quad: { x0, x1, z0, z1 }, top }) => collideBlock(building, x0, x1, z0, z1, top));
   if (kind === "skybridge") return [];
   if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d - BACK_RELIEF, FRONT_RELIEF, WALL_TOP));
   if (kind === "church") {

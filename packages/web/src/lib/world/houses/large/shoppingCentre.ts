@@ -193,7 +193,6 @@ export function raiseShoppingCentre(site: Site, { seed, color }: Building): void
   openShops(site);
   hoistColours(site);
   coverRoof(site, walls);
-  site.shade.box(0, DECK, WELL.z0 / 2, WELL.x1 * 2, VAULT.ridge - DECK - 1, -WELL.z0, 0);
 }
 
 function glazeGreatWindow(site: Site): void {
@@ -217,6 +216,7 @@ export function glazeShoppingCentre(site: Site): void {
   for (const wing of WINGS) site.within(wing.x, 0, 0, 0, () => {
     for (let storey = 0; storey < MALL.storeys; storey += 1) for (const opening of openingsOn(wing, storey)) paint(site, opening, METAL);
   });
+  site.shade.box(0, DECK, WELL.z0 / 2, WELL.x1 * 2, VAULT.ridge - DECK - 1, -WELL.z0, 0);
   glazeGreatWindow(site);
   site.within(LEFT.x, 0, LEFT.z, LEFT.turn, () => paint(site, SIDE_ENTRANCE, METAL));
   const look = litHall();

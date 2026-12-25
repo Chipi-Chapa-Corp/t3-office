@@ -10,11 +10,14 @@ import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { homeSpot } from "../things/homes.ts";
 import { matrixOf } from "../things/spots.ts";
+import { SPECIES } from "./gardenPlanting.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
+import { hungIn } from "./roomLight.ts";
 import { TownSeats } from "./seats.ts";
 import { furnishShop } from "./shopFittings.ts";
+import { sunniestNear } from "./shopRooms.ts";
 import { Shops } from "./shops.ts";
 import { collideProps } from "./solids.ts";
 import { stepsInside } from "./testing/shopFloor.ts";
@@ -87,22 +90,43 @@ describe("a shop", () => {
     }
   });
 
-  it("is seen through its window from the pavement, the closer the better, and not from behind the house", () => {
+  it("has a lamp to see by, hanging inside its own walls", () => {
+    for (const [i, shop] of place.shops.list.entries()) {
+      const lamps = hungIn(shop, place.shops.fittings[i]!.map(({ placement }) => placement));
+      expect(lamps.length > 0 || venueOf(shop.trade) !== undefined, shop.trade).toBe(true);
+      for (const { x, y, z } of lamps) expect(place.shops.roomAt(x, z, y), shop.trade).toBe(shop);
+    }
+  });
+
+  it("lets the sun in fully around a visitor, and moves it to the next shop only while nobody could see a jump", () => {
     for (const shop of place.shops.list) {
-      const seenFrom = (out: number, y = shop.y) => {
-        const { x, z } = toWorldSpot(shop, 0, out);
-        return place.shops.windowAt(x, z, y);
-      };
-      expect(seenFrom(1)?.shop, shop.trade).toBe(shop);
-      expect(seenFrom(1)!.closeness).toBeGreaterThan(seenFrom(3)!.closeness);
-      expect(seenFrom(shop.back - 1)?.shop).not.toBe(shop);
-      expect(seenFrom(20)?.shop).not.toBe(shop);
-      expect(seenFrom(1, shop.y - 3)).toBeNull();
+      const middle = toWorldSpot(shop, 0, shop.back / 2);
+      expect(sunniestNear(place.shops.list, new THREE.Vector3(middle.x, shop.y, middle.z))).toEqual([shop, 1]);
+      let [last, share] = [shop as Shop | null, 1];
+      for (let along = 0; along < 30; along += 0.05) {
+        const { x, z } = toWorldSpot(shop, along, 1.5);
+        const [next, now] = sunniestNear(place.shops.list, new THREE.Vector3(x, shop.y, z));
+        if (next !== last && along > 0) expect(Math.max(share, now)).toBeLessThan(0.02);
+        [last, share] = [next, now];
+      }
     }
   });
 
   it("has nothing of the street standing inside it", () => {
     const intruders = place.plan.placements.filter(({ x, z }) => place.shops.roomAt(x, z));
+    expect(intruders).toEqual([]);
+  });
+
+  it("has no tree growing through its walls", () => {
+    const crowns = new Map<string, number>(Object.values(SPECIES).map(({ asset, r }) => [asset, r]));
+    const intruders = place.plan.placements.flatMap(({ asset, x, z, scale }) => {
+      const crown = (crowns.get(asset) ?? 0) * (typeof scale === "number" ? scale : scale[0]);
+      return place.shops.list.flatMap((shop) => {
+        const { across, out } = toLocalSpot(shop, x, z);
+        const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, shop.back - out, out));
+        return away < crown ? [`${asset} in ${shop.trade}`] : [];
+      });
+    });
     expect(intruders).toEqual([]);
   });
 

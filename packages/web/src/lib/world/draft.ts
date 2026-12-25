@@ -12,6 +12,7 @@ export class Draft {
   pointCount = 0;
   faceCount = 0;
   hasNormals = false;
+  dyes: readonly number[] | null = null;
   #cornerCount = 0;
 
   clear(hasNormals = false): this {
@@ -19,6 +20,7 @@ export class Draft {
     this.faceCount = 0;
     this.#cornerCount = 0;
     this.hasNormals = hasNormals;
+    this.dyes = null;
     return this;
   }
 
@@ -29,6 +31,10 @@ export class Draft {
     this.points[at + 2] = z;
     this.pointCount += 1;
     return this.pointCount - 1;
+  }
+
+  isSamePoint(a: number, b: number): boolean {
+    return [0, 1, 2].every((axis) => Math.abs(this.points[a * 3 + axis]! - this.points[b * 3 + axis]!) < PLANE);
   }
 
   normal(point: number, x: number, y: number, z: number): void {

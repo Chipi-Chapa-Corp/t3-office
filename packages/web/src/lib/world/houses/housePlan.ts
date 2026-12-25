@@ -138,7 +138,7 @@ export function planHouse(b: Building, lot: Lot): HousePlan | null {
   const lowest = hasShopBelow ? 1 : 0;
   const floors = storeys.map((_, storey) => storey).slice(lowest);
   const lived = gateOf(b) ? floors.slice(1) : floors;
-  const isWhole = ONE_FAMILY.has(b.style);
+  const isWhole = !hasShopBelow && ONE_FAMILY.has(b.style);
   const sides = isCentred(b) ? ([-1, 1] as const) : ([side < 0 ? 1 : -1] as const);
   const partsOn = (storey: number, at: Side): readonly Part[] => {
     const main: Part = at < 0 ? { storey, x0: left, x1: strip0 - PARTITION, z0: back, z1: front } : { storey, x0: strip1 + PARTITION, x1: right, z0: back, z1: front };
@@ -147,7 +147,7 @@ export function planHouse(b: Building, lot: Lot): HousePlan | null {
   };
   const doorOn = (storey: number, at: Side): Doorway => ({ storey, x: at < 0 ? strip0 - PARTITION / 2 : strip1 + PARTITION / 2, z: landing, turn: at * HALF_PI, ...FLAT_DOOR });
   const entry: Doorway = hasShopBelow
-    ? { storey: 1, x: (strip0 + strip1) / 2, z: -b.d, turn: Math.PI, ...FLAT_DOOR }
+    ? { storey: 1, x: -planYard(b).entry.x, z: -b.d, turn: Math.PI, ...FLAT_DOOR }
     : { storey: 0, x: door.x, z: 0, turn: 0, w: door.w, h: door.h };
   const indoors = (at: number, low: number, high: number) => Math.min(Math.max(at, low + CLEARANCE), high - CLEARANCE);
   const furnish = (id: string, parts: readonly Part[], flatDoor: Doorway): Flat => ({

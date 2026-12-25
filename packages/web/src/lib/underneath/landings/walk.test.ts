@@ -9,7 +9,7 @@ import type { Setting } from "../../elsewhere/elsewhere.ts";
 import { Rehearsal } from "../../elsewhere/testing/rehearse.ts";
 import { descend, RIGHT_ANSWERS, rightWay, type Way } from "./descent.ts";
 import place from "./place.ts";
-import { STOREY } from "./sizes.ts";
+import { ROOM, STOREY } from "./sizes.ts";
 
 const setting: Setting = place.furnish();
 const floors = new Floors([], () => 0);
@@ -49,7 +49,7 @@ describe("walking through the cellar", () => {
 });
 
 describe("the first chapter from the first step to the door", () => {
-  const LANE = 1.35;
+  const [LANE, CLEAR] = [1.35, 1];
   const roundTheTable = (rehearsal: Rehearsal, towards: number) => {
     rehearsal.walk(LANE, -towards * 1.7);
     rehearsal.walk(LANE, towards * 1.7);
@@ -68,8 +68,7 @@ describe("the first chapter from the first step to the door", () => {
     expect(rehearsal.isLeft).toBe(true);
   });
 
-  it.each(["party1", "party2", "party3"])("is walked through on foot by %s, landing by landing", (copy) => {
-    const rehearsal = new Rehearsal(place, copy);
+  const descendOnFoot = (rehearsal: Rehearsal, copy: string) => {
     rehearsal.walk(0, 2.2);
     roundTheTable(rehearsal, -1);
     rehearsal.press("Push the cupboard");
@@ -92,6 +91,11 @@ describe("the first chapter from the first step to the door", () => {
     }
     if (from === 1) roundTheTable(rehearsal, -1);
     else rehearsal.walk(0, -2.2);
+  };
+
+  it.each(["party1", "party2", "party3"])("is walked through on foot by %s, landing by landing", (copy) => {
+    const rehearsal = new Rehearsal(place, copy);
+    descendOnFoot(rehearsal, copy);
     expect(rehearsal.walk(0, -4)).toBe(false);
     rehearsal.press("Open");
     rehearsal.wait(3);
@@ -105,5 +109,29 @@ describe("the first chapter from the first step to the door", () => {
     }
     rehearsal.press("Go in");
     expect(rehearsal.wentTo).toBe("congregation");
+  });
+
+  it.each(["party1", "party2", "party3"])("has Zaplatka one door ahead of %s all the way, on her feet and never caught", (copy) => {
+    const rehearsal = new Rehearsal(place, copy);
+    let before = { you: rehearsal.at, cat: rehearsal.cat! };
+    let ahead = 0;
+    rehearsal.watch = () => {
+      const [you, cat, { turn, streak }] = [rehearsal.at, rehearsal.cat!, descend(copy, rehearsal.log)];
+      const isOnTheStairs = Math.abs(you[2]) > ROOM.halfDepth + 0.55;
+      const isNextRoom = Math.abs(you[2] - before.you[2]) > 1;
+      if (turn > 0 && streak < RIGHT_ANSWERS) expect(Math.hypot(cat.x - you[0], cat.y - you[1], cat.z - you[2])).toBeGreaterThan(CLEAR);
+      if (turn > 0 && isOnTheStairs) {
+        expect((cat.z - you[2]) * Math.sign(you[2])).toBeGreaterThan(CLEAR);
+        ahead += 1;
+      }
+      if (!isNextRoom && !isOnTheStairs) expect(Math.hypot(cat.x - before.cat.x, cat.y - before.cat.y, cat.z - before.cat.z)).toBeLessThan(0.9);
+      const { floor } = floors.under(STANCE.x + cat.x, STANCE.y + cat.y + 0.3, STANCE.z + cat.z, 0);
+      expect(Math.abs(floors.levelOf({ x: STANCE.x + cat.x, z: STANCE.z + cat.z, floor }, 0) - STANCE.y - cat.y)).toBeLessThan(0.21);
+      before = { you, cat };
+    };
+    descendOnFoot(rehearsal, copy);
+    expect(ahead).toBeGreaterThan(100);
+    rehearsal.wait(3);
+    expect(rehearsal.cat).toMatchObject({ y: 0, pitch: 0 });
   });
 });

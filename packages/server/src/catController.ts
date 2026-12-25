@@ -5,9 +5,11 @@ import {
   type CatPlan,
   type CatSpot,
   type Collider,
+  DAY_SECONDS,
   type FurnitureKind,
   type OfficeLayout,
   type OfficeNavGrid,
+  NOON_AZIMUTH,
   type PlacedFurniture,
   type Point2D,
   WORLD_SCALE,
@@ -16,10 +18,12 @@ import {
   catGroundPoint,
   catStage,
   createCollider,
+  daylightAt,
   hasClearLineOfSight,
   isCatInReach,
   findNearestWalkablePoint,
   findOfficePath,
+  weatherAt,
 } from "@t3-office/protocol";
 import { isPointInOffice } from "./layout.ts";
 
@@ -36,6 +40,7 @@ const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
 const IN_ARMS = { calmMs: 17_000, upToMs: 6_000, dozes: 0.6, wrigglesMs: 2_600 } as const;
 const LEAPS_OFF = { far: 20, held: 4.75, height: 1.07, turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
 const MINUTE = 60_000;
+const SUN = { id: "sun", calls: 0.35, tempts: 0.8, shines: 0.6, enoughMs: 0.5 * MINUTE, along: 0.618, spots: 4, sides: [0.3, 0.68], roomy: 45, body: 10 } as const;
 
 type Rest = Exclude<CatDoing, "stand" | "held">;
 
@@ -43,6 +48,7 @@ const RESTS: Readonly<Record<Rest, readonly [shortest: number, longest: number]>
   sit: [0.7 * MINUTE, 2 * MINUTE],
   loaf: [2 * MINUTE, 5 * MINUTE],
   curl: [4 * MINUTE, 9 * MINUTE],
+  sprawl: [0.8 * MINUTE, 1.6 * MINUTE],
 };
 
 interface Perch {
@@ -80,6 +86,7 @@ export interface CatControllerOptions {
   readonly getSitters: () => readonly Point2D[];
   readonly getWalkers: () => readonly Walker[];
   readonly onChange: (news: CatNews) => void;
+  readonly weatherSeed: number;
   readonly random?: () => number;
   readonly now?: () => number;
 }
@@ -97,6 +104,16 @@ function placesOn(item: PlacedFurniture): readonly Place[] {
   }));
 }
 
+function placesInTheSun({ hallwayRect: hall }: OfficeLayout, furniture: readonly PlacedFurniture[], seconds: number): readonly Place[] {
+  const day = Math.floor(seconds / DAY_SECONDS + 0.5);
+  return Array.from({ length: SUN.spots }, (_, i): Place => {
+    const at = { x: hall.x + hall.w * (0.1 + 0.8 * ((day * SUN.along + i / SUN.spots) % 1)), y: hall.y + hall.h * SUN.sides[(day + i) % 2]! };
+    return { furnitureId: SUN.id, spot: { ...at, height: 0, angle: -NOON_AZIMUTH }, doorstep: at, doings: ["sprawl"] };
+  }).filter(({ spot }) => furniture.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > SUN.roomy));
+}
+
+const canStretchOut = (grid: OfficeNavGrid, { x, y }: Point2D): boolean => [1, -1].every((side) => hasClearLineOfSight(grid, x - SUN.body, y - SUN.body * side, x + SUN.body, y + SUN.body * side));
+
 function openDoorsOf({ janitorRoom }: OfficeLayout): readonly Collider[] {
   if (!janitorRoom) return [];
   const { rect, doorRect } = janitorRoom;
@@ -112,6 +129,7 @@ export class CatController {
   #calmUntil = 0;
   #petters: readonly string[] = [];
   #enoughAt = 0;
+  #hadSun = false;
   #carrier: Walker | null = null;
   #mood: CatMood = "content";
   #seen: { readonly at: number; readonly walkers: ReadonlyMap<string, Point2D> } = { at: 0, walkers: new Map() };
@@ -239,6 +257,11 @@ export class CatController {
     return null;
   }
 
+  #isSunny(at: number): boolean {
+    const seconds = at / 1000;
+    return daylightAt(seconds / DAY_SECONDS) > SUN.shines && weatherAt(seconds, this.#options.weatherSeed).rain === 0;
+  }
+
   #ground(): OfficeNavGrid {
     const layout = this.#options.getLayout();
     return buildOfficeNavGrid(layout, this.#options.getFurniture(), { agentRadius: CAT_RADIUS, outdoorColliders: openDoorsOf(layout) });
@@ -260,12 +283,15 @@ export class CatController {
     if (this.#carrier) return this.#rideAlong(this.#carrier);
     const comes = this.#feetComing();
     if (comes) return this.#stepAside(comes);
-    const { getFurniture, getSitters, now } = this.#options;
-    const sitters = getSitters();
-    const places = getFurniture().flatMap(placesOn).filter(({ spot }) => sitters.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > ELBOW_ROOM));
+    const { getLayout, getFurniture, getSitters, now, random } = this.#options;
+    const [sitters, furniture, isSunny] = [getSitters(), getFurniture(), this.#isSunny(now())];
+    const isCalled = isSunny && !this.#hadSun && this.#petters.length === 0 && random() < SUN.calls;
+    this.#hadSun = isSunny;
+    const inTheSun = isSunny ? placesInTheSun(getLayout(), furniture, now() / 1000) : [];
+    const places = [...furniture.flatMap(placesOn), ...inTheSun].filter(({ spot }) => sitters.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > ELBOW_ROOM));
     const mine = this.#place?.spot;
     const isSpotLeft = !mine || places.some(({ spot }) => spot.x === mine.x && spot.y === mine.y && spot.angle === mine.angle);
-    if (!isSpotLeft || now() >= this.#restsUntil) this.#moveOn(places);
+    if (!isSpotLeft || isCalled || now() >= this.#restsUntil) this.#moveOn(places);
   }
 
   #moveOn(places: readonly Place[]): void {
@@ -278,12 +304,13 @@ export class CatController {
     const untried = places.filter(({ furnitureId }) => furnitureId !== this.#place?.furnitureId);
     const back = untried.findIndex(({ spot }) => spot.x === this.#goesBackTo?.spot.x && spot.y === this.#goesBackTo.spot.y);
     this.#goesBackTo = null;
-    for (let next = back; untried.length > 0; next = -1) {
+    for (let next = back < 0 && random() < SUN.tempts ? untried.findIndex(({ furnitureId }) => furnitureId === SUN.id) : back; untried.length > 0; next = -1) {
       const place = untried.splice(next < 0 ? Math.floor(random() * untried.length) : next, 1)[0]!;
-      const { spot, doorstep, doings } = place;
+      const { furnitureId, spot, doorstep, doings } = place;
       const path = [start, ...findOfficePath(grid, start, doorstep)].filter(({ x, y }, i, all) => i === 0 || x !== all[i - 1]!.x || y !== all[i - 1]!.y);
       const end = path.at(-1)!;
       if (Math.hypot(end.x - doorstep.x, end.y - doorstep.y) > REACHES) continue;
+      if (furnitureId === SUN.id && !(this.#isSunny(startsAt + SUN.enoughMs) && canStretchOut(grid, end))) continue;
       const doing = doings[Math.floor(random() * doings.length)]!;
       const [shortest, longest] = RESTS[doing];
       this.#place = place;

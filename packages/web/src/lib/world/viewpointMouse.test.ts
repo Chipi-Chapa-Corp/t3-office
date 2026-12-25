@@ -238,6 +238,9 @@ describe("what one's own eyes see", () => {
   const through = (at: readonly [number, number, number]) => new Vector3(...at).project(camera);
 
   beforeEach(() => {
+    camera.position.set(0, 0, 0);
+    camera.rotation.set(0, 0, 0);
+    camera.updateMatrixWorld();
     viewpoint.dispose();
     viewpoint = new Viewpoint(canvas, camera, { yaw, pitch, zoom }, vi.fn(), () => isWindowOpen);
   });
@@ -252,6 +255,22 @@ describe("what one's own eyes see", () => {
     }
     zoom.current = 1;
     expect(viewpoint.isAhead({ x: 0, z: 5 })).toBe(true);
+  });
+
+  it("is on a head, a counter or a cat only when one looks at it", () => {
+    camera.position.set(0, 1.6, 0);
+    const [face, bell, cat] = [[0, 2.05, -1.6], [0.6, 1.1, -0.8], [0.1, 0.5, -1]] as const;
+    const lookAt = (x: number, y: number, z: number) => {
+      camera.lookAt(x, y, z);
+      camera.updateMatrixWorld();
+      return [face, bell, cat].map((spot) => viewpoint.missOf(spot) < Infinity);
+    };
+    expect(lookAt(0, 1.6, -1.6)).toEqual([true, false, false]);
+    expect(lookAt(0.6, 1, -0.8)).toEqual([false, true, false]);
+    expect(lookAt(0.1, 0.2, -1)).toEqual([false, false, true]);
+    expect(lookAt(0, 1.6, 1.6)).toEqual([false, false, false]);
+    zoom.current = 1;
+    expect(lookAt(0, 1.6, -1.6)).toEqual([false, false, false]);
   });
 
   it("turns round to where the seat looks, the short way, and lets the mouse look elsewhere meanwhile", () => {

@@ -1,7 +1,7 @@
 import type { SheetName } from "../world/patterns/sheet.ts";
 import type { PackName } from "./modelKeys.ts";
 
-type PackedFile = PackName | SheetName | "cat";
+type PackedFile = PackName | SheetName | "textures" | "cat";
 
 declare const __PACK_FILES__: Readonly<Record<PackedFile, string>>;
 

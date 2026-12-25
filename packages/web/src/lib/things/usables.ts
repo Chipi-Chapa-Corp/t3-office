@@ -1,11 +1,15 @@
 import type { ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
+import type { Side } from "../people/anatomy.ts";
 import type { SoundSpot } from "../soundEngine.ts";
 import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
 import type { Placement } from "../world/plan.ts";
+import type { BearerBody } from "./bearerBody.ts";
 import { fixedSpec } from "./fixed.ts";
 import { nameOfPlace } from "./goods.ts";
+import { isOut, type Knock, swayed } from "./knock.ts";
+import { isPressing, pressOn } from "./pressing.ts";
 import { restOn } from "./spots.ts";
 import type { FoundThing } from "./thingStage.ts";
 import { type MovingPart, standAt, type Use, usesOf } from "./uses.ts";
@@ -27,6 +31,7 @@ interface Usable {
   readonly shines: readonly number[];
   state: number;
   since: number;
+  struckAt: number;
   beat: number;
   isStill: boolean;
 }
@@ -39,11 +44,14 @@ interface Now {
 }
 
 type IsOpenTo = (piece: Placement, x: number, z: number) => boolean;
+type Splashed = (at: ThingSpot["at"]) => void;
 type Heard = (at: ThingSpot["at"], sound: (sounds: SoundSpot) => void) => void;
 
+const STRUCK = "1";
 const WITHIN_SIGHT = 4;
 const SEEN_MOVING = 18;
 const LONG_AGO = -1e9;
+const OLD_NEWS = 3;
 const local = new THREE.Matrix4();
 const angles = new THREE.Euler();
 
@@ -51,9 +59,9 @@ function offersOf(id: string, placement: Placement, { title, centre: [across, up
   const { x, z } = standAt(placement, [across, 0, out]);
   const spec = fixedSpec({ name: title, model: placement.asset, pieces: () => [], centre: [0, up, 0], size, sound: (sounds) => (states.length > 1 ? undefined : sound(sounds, 0, 0)) });
   const spot = restOn(spec.rests.put, { x, y: placement.y, z, yaw: placement.rotY, pitch: placement.pitch ?? 0 });
-  return states.map(({ action, lends }, i) => {
+  return states.map(({ action, lends, knock }, i) => {
     const next = (i + 1) % states.length;
-    const told = { type: "work_bench", id, work: next === 0 ? "" : `${next}` } as const;
+    const told = { type: "work_bench", id, work: knock ? STRUCK : next === 0 ? "" : `${next}` } as const;
     return { id, spec, spot, colliders: [], isVacant: false, press: { title, action, request: lends ? { type: "lend", kind: lends, told: states.length > 1 ? told : null } : told } };
   });
 }
@@ -61,12 +69,14 @@ function offersOf(id: string, placement: Placement, { title, centre: [across, up
 export class Usables {
   readonly #benches: BenchStore;
   readonly #heard: Heard;
+  readonly #splashed: Splashed;
   readonly #groups = new Map<string, readonly Usable[]>();
   #all: readonly Usable[] = [];
 
-  constructor(benches: BenchStore, heard: Heard) {
+  constructor(benches: BenchStore, heard: Heard, splashed: Splashed) {
     this.#benches = benches;
     this.#heard = heard;
+    this.#splashed = splashed;
   }
 
   attach(group: string, placements: readonly Placement[], batch: KitBatch, isOpenTo: IsOpenTo): void {
@@ -77,7 +87,7 @@ export class Usables {
         const id = i ? `${nameOfPlace(placement)}-${i}` : nameOfPlace(placement);
         const parts = (use.moves?.parts ?? []).map(({ pose }): Moving => ({ pose, index: next, rest: composeMatrix(placements[next++]!, 1).clone() }));
         const own = parts.map((part) => part.index);
-        return { placement, use, isOpenTo, offers: offersOf(id, placement, use), batch, index, parts, shines: own.length > 0 && !use.isWhole ? own : [index, ...own], state: 0, since: LONG_AGO, beat: 0, isStill: false };
+        return { placement, use, isOpenTo, offers: offersOf(id, placement, use), batch, index, parts, shines: own.length > 0 && !use.isWhole ? own : [index, ...own], state: 0, since: LONG_AGO, struckAt: 0, beat: 0, isStill: use.states[0].knock !== undefined };
       });
     });
     this.#groups.set(group, usables);
@@ -98,16 +108,25 @@ export class Usables {
     return this.#all.some((usable) => usable.placement === placement && usable.use.states[usable.state]!.isDark === true);
   }
 
+  isInviting(placement: Placement): boolean {
+    return this.#all.some((usable) => usable.placement === placement && usable.use.states[usable.state]!.isInviting === true);
+  }
+
   refresh({ timeSec, hour }: Pick<Now, "timeSec" | "hour">): boolean {
     const changed = this.#follow(this.#all, timeSec);
-    for (const { use, state, offers } of changed) this.#heard(offers[0]!.spot.at, (sounds) => use.sound(sounds, state, hour));
-    return changed.length > 0;
+    for (const { use, state, offers } of changed) {
+      const [{ spot: { at: [x, y, z] } }, splashes] = [offers[0]!, use.states[state]!.knock?.splashes];
+      this.#heard([x, y, z], (sounds) => use.sound(sounds, state, hour));
+      if (splashes) this.#splashed([x, y + splashes, z]);
+    }
+    return changed.some(({ use, state }) => !use.states[state]!.knock);
   }
 
   run({ focus, timeSec, clockSec, hour }: Now): void {
     for (const usable of this.#all) {
       const { use: { moves, states, beat }, placement, batch, parts, state, offers } = usable;
-      const isRunning = states[state]!.isRunning === true;
+      const { knock, isRunning = false } = states[state]!;
+      if (knock && !usable.isStill) this.#sway(usable, knock);
       if (!moves || usable.isStill || Math.hypot(placement.x - focus.x, placement.z - focus.z) > SEEN_MOVING) continue;
       const seconds = Math.min(moves.lasts, timeSec - usable.since);
       for (const { pose, index, rest } of parts) {
@@ -121,19 +140,45 @@ export class Usables {
     }
   }
 
+  isPressing(personId: string): boolean {
+    return isPressing(this.#benches.lastWorkOf(personId)?.seconds ?? Infinity);
+  }
+
+  pose(personId: string, body: BearerBody, freeSides: readonly Side[]): void {
+    const last = this.#benches.lastWorkOf(personId);
+    if (!last || !isPressing(last.seconds)) return;
+    const pressed = this.#all.find(({ offers }) => offers[0]!.id === last.id);
+    if (pressed) pressOn(body, freeSides, pressed.offers[0]!.spot, pressed.use, last.seconds);
+  }
+
   shine(id: string, strength: number): void {
     for (const { offers, batch, shines } of this.#all) if (offers[0]!.id === id) for (const index of shines) batch.shine(index, strength);
   }
 
   #follow(usables: readonly Usable[], since: number): Usable[] {
     return usables.filter((usable) => {
-      const { use: { states }, offers, batch, index, state } = usable;
-      const told = Number(this.#benches.get(offers[0]!.id)?.work ?? 0);
+      const { use: { states }, offers, batch, index, state, struckAt } = usable;
+      const [bench, { knock }] = [this.#benches.get(offers[0]!.id), states[state]!];
+      if (knock) {
+        usable.struckAt = bench?.at ?? 0;
+        if (usable.struckAt === struckAt || this.#benches.secondsSince(offers[0]!.id) > OLD_NEWS) return false;
+        usable.isStill = false;
+        return true;
+      }
+      const told = Number(bench?.work ?? 0);
       usable.state = told in states ? told : 0;
       if (usable.state === state) return false;
       [usable.since, usable.isStill] = [since, false];
       batch.darken(index, states[usable.state]!.isDark === true);
       return true;
     });
+  }
+
+  #sway(usable: Usable, knock: Knock): void {
+    const { offers, placement, batch, index } = usable;
+    const seconds = this.#benches.secondsSince(offers[0]!.id);
+    usable.isStill = seconds >= knock.seconds;
+    batch.move(index, usable.isStill ? placement : swayed(placement, knock, seconds));
+    if (knock.isFlickering) batch.darken(index, !usable.isStill && isOut(knock, seconds));
   }
 }

@@ -11,7 +11,11 @@ const STAINLESS = 0xa3acb5;
 export const parkHidden = ({ town }: Pick<Neighbourhood, "town">): readonly MotorHome[] =>
   town.placements.filter(({ asset }) => asset === "skid_marks").map(({ x, z, rotY }) => ({ id: TIME_MACHINE, model: "delorean", x, z, yaw: rotY, paint: STAINLESS, key: null }));
 
-export function parkMotors({ plan: { rental: { places } } }: Pick<Neighbourhood, "plan">): readonly MotorHome[] {
-  const parkAt = ({ name, model, paint }: HiredCar, { x, z, rotY }: Footing, key: string | null): MotorHome => ({ id: `motor:${name}`, model, x, z, yaw: rotY, paint, key });
-  return [parkAt(UNDER_COVER, places[0]!, null), ...FOR_HIRE.map((car, i) => parkAt(car, places[NEAREST_TO_THE_LANE - i]!, keyOf(car)))];
+export function parkMotors({ plan: { rental: { places }, mopeds } }: Pick<Neighbourhood, "plan">): readonly MotorHome[] {
+  const parkAt = ({ name, model, paint }: HiredCar, { x, z, rotY }: Footing, key: string | null = null): MotorHome => ({ id: `motor:${name}`, model, x, z, yaw: rotY, paint, key });
+  return [
+    parkAt(UNDER_COVER, places[0]!),
+    ...FOR_HIRE.map((car, i) => parkAt(car, places[NEAREST_TO_THE_LANE - i]!, keyOf(car))),
+    ...mopeds.map((moped, i) => parkAt({ name: `moped-${i + 1}`, model: "scooter", paint: moped.paint }, moped)),
+  ];
 }

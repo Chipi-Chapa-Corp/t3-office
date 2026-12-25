@@ -33,6 +33,10 @@ export class ThingStore {
     this.#serverNow = serverNow;
   }
 
+  get now(): number {
+    return this.#serverNow();
+  }
+
   get version(): number {
     return this.#version;
   }
@@ -93,6 +97,7 @@ export class ThingStore {
     if (request.type === "take_thing") this.update({ ...known, place: held(request.isUsed) });
     else if (request.type === "use_thing") this.update({ ...known, step: request.step, place: held(request.isUsed) });
     else if (request.type === "wear_thing") this.update({ ...known, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
+    else if (request.type === "give_thing") this.update({ ...known, place: { type: "held", by: request.to, isUsed: false } });
     else if (request.type === "write_thing") this.update({ ...known, note: request.note, place: held(false) });
     else if (request.type === "snap_thing") this.update({ id: request.photo, step: 0, place: leftAt(request) });
     else if (request.type === "water_things") this.forget(request.ids);

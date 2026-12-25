@@ -130,6 +130,10 @@ export class Fleet {
     });
   }
 
+  wholenessOf(ride: number): number {
+    return this.#slots[ride]!.whole;
+  }
+
   dispose(): void {
     this.#solid.dispose();
     this.#clear.dispose();

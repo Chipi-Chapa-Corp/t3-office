@@ -53,13 +53,13 @@ export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "ba
 
 export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type HallKind = "shopping_centre" | "market_hall";
+export type HallKind = "market_hall";
 
 export type BuildingKind = "shop" | "hall" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | HallKind | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
-export type Address = "south_street_63";
+export type Address = "second_hand" | "south_street_63";
 
 export interface Building {
   readonly kind: BuildingKind;
@@ -94,6 +94,7 @@ export interface Glow {
   readonly strength: number;
   readonly clip?: Quad;
   readonly from?: Placement;
+  readonly isLamp?: true;
 }
 
 export type SurfaceKind =

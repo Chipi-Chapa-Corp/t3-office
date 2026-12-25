@@ -25,7 +25,7 @@ import { CellarChangedSchema, CellarStateSchema, PullLeverSchema, StayInCellarSc
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
 import { FacingSchema } from "./facing.ts";
-import { StreetReportSchema } from "./streets.ts";
+import { CabJobSchema, CabOrderSchema, StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import { reanchorInQuarter } from "./walkable.ts";
 import {
@@ -43,9 +43,10 @@ import {
   StepToBoardSchema,
   WatchBoardsSchema,
 } from "./whiteboard.ts";
+import { LatestReleaseSchema, ReleaseAnnouncedSchema } from "./gong.ts";
 import { LetterOpenedSchema, OpenLetterSchema, RackShownSchema, ThrowLetterAwaySchema, YourEnvelopesSchema } from "./mail.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
-import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
+import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, GiveThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -435,6 +436,7 @@ export const FurnitureKindSchema = z.enum([
   "spray_rack",
   "ride_rack",
   "mop_bucket",
+  "gong",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
@@ -535,6 +537,7 @@ export const FURNITURE_FOOTPRINTS: Record<
   spray_rack: { w: 28, h: 16 },
   ride_rack: { w: 34, h: 16 },
   mop_bucket: { w: 26, h: 20 },
+  gong: { w: 36, h: 16 },
 };
 
 export function getFurnitureHalfExtents(
@@ -720,6 +723,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   DriveThingSchema,
   MakeThingSchema,
   ShareThingSchema,
+  GiveThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
@@ -774,6 +778,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     floor: z.number().int().nonnegative().optional(),
   }),
   z.object({ type: z.literal("street_report"), report: StreetReportSchema }),
+  z.object({ type: z.literal("order_cab"), order: CabOrderSchema }),
   z.object({
     type: z.literal("smoke_state"),
     inhaling: z.boolean(),
@@ -1049,6 +1054,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RackShownSchema,
   YourEnvelopesSchema,
   LetterOpenedSchema,
+  LatestReleaseSchema,
+  ReleaseAnnouncedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   CellarChangedSchema,
@@ -1058,6 +1065,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   DeedToldSchema,
   z.object({ type: z.literal("street_asked") }),
   z.object({ type: z.literal("street_reported"), report: StreetReportSchema }),
+  z.object({ type: z.literal("cab_ordered"), job: CabJobSchema }),
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,

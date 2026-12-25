@@ -17,7 +17,7 @@ const EDGE_STEPS = 8;
 const GROUNDS: Record<string, LeaningWorld["groundAt"]> = { "level ground": () => 0, "a slope": (x) => 0.1 * x };
 const PROPS = [
   ...["bench", "bollard", "barrier", "lamp", "street_tree", "oak_a", "linden", "fence", "hedge", "mailbox", "litter_bin", "bus_stop", "traffic_light"],
-  ...["poster_column", "parasol", "picnic_table", "stall_fruit", "food_truck", "car_taxi", "fountain", "shelf_books", "till_counter", "record_bin", "arcade_row"],
+  ...["poster_column", "parasol", "picnic_table", "stall_fruit", "food_truck", "car_taxi", "fountain", "shelf_books", "till_counter", "arcade_row"],
 ];
 const bicycle = KINDS.bicycle!;
 let kit: Kit;

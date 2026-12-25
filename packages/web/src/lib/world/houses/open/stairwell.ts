@@ -7,6 +7,7 @@ import { type HousePlan, PARTITION, THICK } from "../housePlan.ts";
 import { BANISTER, CLIMB, STAIR } from "../stairSize.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
+import { BACK_REVEAL } from "../yard.ts";
 import { WHITE } from "../ornaments.ts";
 import { thingsIn } from "./hallThings.ts";
 
@@ -171,40 +172,38 @@ function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void 
       const isHere = door !== entry && door.storey === storey && Math.abs(door.x - (side === "left" ? x0 : x1)) < PARTITION && door.z > from.z0 && door.z < from.z1;
       return isHere ? [{ x: side === "left" ? from.z1 - door.z : door.z - from.z0, y: 0, w: door.w, h: door.h, depth: PARTITION }] : [];
     });
-  for (const [storey, { y, height }] of storeys.entries()) {
-    const above = storeys[storey + 1]?.y ?? y + height;
-    const walls = facesOf(stair);
-    const daylight = windows.filter((window) => window.storey === storey && Math.abs(window.z - z0) < 1);
-    lineWall(site, walls.back, y, above - y, daylight.map((window) => ({ x: window.x - x0, y: window.y, w: window.w, h: window.h, arch: window.arch, depth: THICK.street - REVEAL })));
-    lineWall(site, walls.left, y, above - y, doorsOn(storey, "left", stair));
-    lineWall(site, walls.right, y, above - y, doorsOn(storey, "right", stair));
-    if (storey > 0) {
-      lineWall(site, walls.front, y, above - y, []);
-      slab(site, stairs.landing, y);
-    }
-    if (storeys[storey + 1]) climbStorey(site, stairs, isFromStreet, y, above);
-    if (storey === stair.lowest) {
-      const { x0: from, x1: to, z0: far, z1: near } = stairs.down;
-      const face = isFromStreet ? { x: from, z: edge, turn: 0, length: to - from } : { x: to, z: edge, turn: Math.PI, length: to - from };
-      closeUnderStairs(site, face, isFromStreet, near - far, (above - y) / STAIR.risers, y);
-    }
-  }
-  const [{ y: ground, height }, top] = [storeys[0]!, storeys.at(-1)!];
-  const hall = { x0, x1, z0: z1, z1: front };
-  const around = facesOf(hall);
-  lineWall(site, around.left, ground, height, doorsOn(0, "left", hall));
-  lineWall(site, around.right, ground, height, doorsOn(0, "right", hall));
-  lineWall(site, around.front, ground, height, [{ x: x1 - entry.x, y: 0, w: entry.w, h: entry.h, depth: THICK.street - REVEAL }]);
-  stone.quad([x0, ground, -REVEAL], [x1, ground, -REVEAL], [x1, ground, z0], [x0, ground, z0], "tiles", TILES, [x1 - x0, 2.4, 1, 0]);
-  stone.quad([entry.x - entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, -REVEAL], [entry.x - entry.w / 2, ground, -REVEAL], "plain", STONE);
-  stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
-  stone.quad([x0, top.y + top.height, z0], [x1, top.y + top.height, z0], [x1, top.y + top.height, z1], [x0, top.y + top.height, z1], "inside", CEILING, BARE);
   const isLeftFree = doorsOn(stair.lowest, "left", stair).length === 0;
   const alongside = (quad: Quad, y: number, draw: (middle: number) => void) => {
     const { x, z, turn, length } = facesOf(quad)[isLeftFree ? "left" : "right"];
     site.within(x, y, z, turn, () => draw(length / 2));
   };
+  const inYard: readonly Hole[] = isFromStreet ? [] : [{ x: entry.x - x0, y: 0, w: entry.w, h: entry.h, depth: THICK.street - BACK_REVEAL }];
+  for (const [storey, { y, height }] of [...storeys.entries()].slice(stair.lowest)) {
+    const above = storeys[storey + 1]?.y ?? y + height;
+    const walls = facesOf(stair);
+    const daylight = windows.filter((window) => window.storey === storey && Math.abs(window.z - z0) < 1).map((window) => ({ x: window.x - x0, y: window.y, w: window.w, h: window.h, arch: window.arch, depth: THICK.street - BACK_REVEAL }));
+    lineWall(site, walls.back, y, above - y, storey === entry.storey ? [...daylight, ...inYard] : daylight);
+    lineWall(site, walls.left, y, above - y, doorsOn(storey, "left", stair));
+    lineWall(site, walls.right, y, above - y, doorsOn(storey, "right", stair));
+    if (storey > 0) lineWall(site, walls.front, y, above - y, []);
+    if (storey > stair.lowest) slab(site, stairs.landing, y);
+    if (storeys[storey + 1]) climbStorey(site, stairs, isFromStreet, y, above);
+  }
+  const [{ y: ground, height }, first, top] = [storeys[stair.lowest]!, storeys[stair.lowest + 1]!, storeys.at(-1)!];
+  const { x0: from, x1: to, z0: far, z1: near } = stairs.down;
+  const face = isFromStreet ? { x: from, z: edge, turn: 0, length: to - from } : { x: to, z: edge, turn: Math.PI, length: to - from };
+  closeUnderStairs(site, face, isFromStreet, near - far, (first.y - ground) / STAIR.risers, ground);
+  stone.quad([x0, top.y + top.height, z0], [x1, top.y + top.height, z0], [x1, top.y + top.height, z1], [x0, top.y + top.height, z1], "inside", CEILING, BARE);
+  const tile = (left: number, right: number, back: number, near: number) => stone.quad([left, ground, near], [right, ground, near], [right, ground, back], [left, ground, back], "tiles", TILES, [x1 - x0, 2.4, 1, 0]);
   if (isFromStreet) {
+    const hall = { x0, x1, z0: z1, z1: front };
+    const around = facesOf(hall);
+    lineWall(site, around.left, ground, height, doorsOn(0, "left", hall));
+    lineWall(site, around.right, ground, height, doorsOn(0, "right", hall));
+    lineWall(site, around.front, ground, height, [{ x: x1 - entry.x, y: 0, w: entry.w, h: entry.h, depth: THICK.street - REVEAL }]);
+    tile(x0, x1, z0, -REVEAL);
+    stone.quad([entry.x - entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, -REVEAL], [entry.x - entry.w / 2, ground, -REVEAL], "plain", STONE);
+    stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
     alongside(hall, ground, (middle) => {
       site.hang("hall_letterboxes", middle + 0.62, 0, 0);
       site.hang("hall_noticeboard", middle - 0.46, 0, 0);
@@ -212,8 +211,12 @@ function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void 
     site.hang("hall_ceiling_lamp", (x0 + x1) / 2, ground + height, (z1 + front) / 2);
     site.hang("hall_mat", entry.x, ground, front - 0.36);
     for (const { asset, x, z, turn } of thingsIn(stair)) site.hang(asset, x, ground, z, 1, turn);
-    const lit = facesOf(hall)[isLeftFree ? "right" : "left"];
+    const lit = around[isLeftFree ? "right" : "left"];
     site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", isLeftFree ? lit.length - 0.34 : 0.34, 0, 0));
+  } else {
+    tile(x0, x1, z0, z1);
+    tile(entry.x - entry.w / 2, entry.x + entry.w / 2, entry.z, z0);
+    site.hang("hall_mat", entry.x, ground, z0 + 0.32, [0.8, 1, 0.9], Math.PI);
   }
   flats.forEach(({ door }, i) => {
     if (door === entry) return;

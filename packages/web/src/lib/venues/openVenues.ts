@@ -42,6 +42,10 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
     return this.#first((venues) => venues.deedNear(...near));
   }
 
+  handiworkNear(...near: Parameters<Venues["handiworkNear"]>): ReturnType<Venues["handiworkNear"]> {
+    return this.#first((venues) => venues.handiworkNear(...near));
+  }
+
   hintInSeat(id: string): ReturnType<Venues["hintInSeat"]> {
     return this.#first((venues) => venues.hintInSeat(id));
   }

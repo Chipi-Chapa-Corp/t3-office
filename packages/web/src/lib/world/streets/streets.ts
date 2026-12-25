@@ -10,6 +10,7 @@ const ENDS_WITHIN = 1;
 export const SWING_FROM = 12;
 export const SWING_FULL = 5.5;
 export const SWING_RADIUS = 16;
+const TURNS_BACK_AFTER = 2.6;
 
 export interface Lane extends PathPlan {
   readonly corners: readonly Waypoint[];
@@ -110,7 +111,13 @@ export function phasingOf(lane: Lane, junction: Box): Phasing {
 
 export function turnBetween(from: Lane, to: Lane, junction: Box): Turn {
   if (from === to) return "straight";
-  return Math.sin(laneYaw(to, junction) - laneYaw(from, junction)) > 0 ? "left" : "right";
+  return Math.sin(laneYaw(to, junction) - laneYaw(from, junction)) < -Math.SQRT1_2 ? "right" : "left";
+}
+
+const isReturn = (from: Lane, to: Lane, junction: Box): boolean => Math.cos(laneYaw(to, junction) - laneYaw(from, junction)) < REVERSE;
+
+export function layReturn(lane: Lane, along: number, aside: number): Waypoint[] {
+  return [aside, LANE_WIDTH - aside].map((shift) => ({ ...spotOnLane(lane, along, shift), radius: LANE_WIDTH / 2 - aside }));
 }
 
 export function spanOf(lane: Lane, box: Box): readonly [number, number] {
@@ -145,6 +152,7 @@ export function layTurn(from: Lane, to: Lane, junction: Box, { aside, swing, rig
   const turn = turnBetween(from, to, junction);
   const [entry, leave] = [spanOf(from, junction)[0], spanOf(to, junction)[1]];
   if (turn === "straight") return { turn, entry, leave, drift: 0, before: [], corner: [] };
+  if (isReturn(from, to, junction)) return { turn, entry, leave, drift: 0, before: [], corner: layReturn(from, entry + TURNS_BACK_AFTER + LANE_WIDTH / 2 - aside, aside) };
   const drift = turn === "right" && entry - free > SWING_FROM ? swing : 0;
   const met = alongWhereMet(from, to, junction, aside);
   const corner = (extra: number) => ({ ...spotOnLane(from, met, aside + extra), radius: turn === "right" ? right : left });
@@ -152,15 +160,23 @@ export function layTurn(from: Lane, to: Lane, junction: Box, { aside, swing, rig
   return { turn, entry, leave, drift, before, corner: [corner(drift)] };
 }
 
+export interface Crossroads {
+  readonly junction: number;
+  readonly enter: number;
+  readonly exits: readonly { readonly lane: number; readonly leave: number; readonly turn: Turn }[];
+}
+
 export class Streets {
   readonly #conflicts: ReadonlySet<string>;
-  readonly #numbers = new Map<string, number>();
+  readonly #numbers: ReadonlyMap<string, number>;
+  #crossroads: readonly (readonly Crossroads[])[] | null = null;
 
   constructor(
     readonly plan: StreetPlan,
     readonly conflicts = Streets.findConflicts(plan),
   ) {
     this.#conflicts = new Set(conflicts);
+    this.#numbers = new Map(Streets.#nameSegments(plan).map((id, number) => [id, number]));
   }
 
   static findConflicts(plan: StreetPlan): readonly string[] {
@@ -169,8 +185,8 @@ export class Streets {
       const moves = plan.lanes.flatMap((from, a) =>
         plan.lanes.flatMap((to, b) => {
           if (!crosses(from, junction) || !crosses(to, junction) || startsAt(from, junction) || endsAt(to, junction)) return [];
-          const ahead = Math.cos(laneYaw(to, junction) - laneYaw(from, junction));
-          return ahead < REVERSE || (a !== b && ahead > -REVERSE) ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
+          const isBeside = a !== b && Math.cos(laneYaw(to, junction) - laneYaw(from, junction)) > -REVERSE;
+          return isBeside ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
         }),
       );
       for (const one of moves) {
@@ -183,14 +199,42 @@ export class Streets {
     return conflicts;
   }
 
+  crossroadsOn(lane: number): readonly Crossroads[] {
+    this.#crossroads ??= this.plan.lanes.map((from) => this.#findCrossroads(from));
+    return this.#crossroads[lane]!;
+  }
+
+  #findCrossroads(from: Lane): Crossroads[] {
+    const { lanes, junctions } = this.plan;
+    return junctions
+      .flatMap((box, junction) => {
+        if (!crosses(from, box)) return [];
+        const isRoomy = !endsAt(from, box) && lanes.some((other) => crosses(other, box) && !startsAt(other, box) && !endsAt(other, box) && phasingOf(other, box) !== phasingOf(from, box));
+        const exits = lanes.flatMap((to, lane) => {
+          if (to === from || !crosses(to, box) || endsAt(to, box) || (isReturn(from, to, box) && !isRoomy)) return [];
+          return [{ lane, leave: spanOf(to, box)[1], turn: turnBetween(from, to, box) }];
+        });
+        return [{ junction, enter: spanOf(from, box)[0], exits }];
+      })
+      .toSorted((a, b) => a.enter - b.enter);
+  }
+
   numberOf(id: string): number {
-    const number = this.#numbers.get(id) ?? this.#numbers.size;
-    this.#numbers.set(id, number);
-    return number;
+    return this.#numbers.get(id)!;
   }
 
   isConflict(one: string, other: string): boolean {
     return this.#conflicts.has(`${one}|${other}`);
+  }
+
+  static #nameSegments({ lanes, junctions, bays }: StreetPlan): string[] {
+    const names = Object.entries(bays);
+    const indices = lanes.map((_, i) => i);
+    return [
+      ...indices.flatMap((lane) => Array.from({ length: junctions.length + names.length + 1 }, (_, k) => `${lane}/${k}`)),
+      ...junctions.flatMap((_, j) => indices.flatMap((from) => indices.map((to) => movement(j, from, to)))),
+      ...names.flatMap(([name, { spots }]) => [`${name}|`, ...spots.flatMap((_, spot) => [`${name}<${spot}`, `${name}=${spot}`, `${name}>${spot}`])]),
+    ];
   }
 
   static #trail(from: Lane, to: Lane, junction: Box) {

@@ -15,6 +15,7 @@ import { AT_REST } from "../thing.ts";
 import { type HandsWorld, ThingHands } from "../thingHands.ts";
 import { ThingStage } from "../thingStage.ts";
 import { ThingStore } from "../thingStore.ts";
+import { Wares } from "../wares.ts";
 
 const layout = createMap(3, 3);
 export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
@@ -50,6 +51,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
   const nets = new Nets(hoops);
   const stage = new ThingStage(store, carriageOf, benches, {
     heard: () => undefined,
+    splashed: () => undefined,
     bump: ({ id }, bump) => bumps.push(`${id} ${bump}`),
     launch: () => undefined,
     swish: ({ id, spot: { at } }) => {
@@ -72,6 +74,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     isAhead: () => true,
     areas,
     isBusy: false,
+    isDownstairs: () => false,
     colliders: [],
     rise: 0,
     groundAt: () => 0,
@@ -95,5 +98,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     hands.live(world);
     pass(0);
   };
-  return { store, stage, hands, world, sent, scored, bumps, press, pass };
+  const wares = new Wares(store, stage, hands);
+  wares.live(world);
+  return { store, stage, hands, wares, world, sent, scored, bumps, press, pass };
 }

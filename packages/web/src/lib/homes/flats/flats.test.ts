@@ -21,6 +21,7 @@ import { emptyFlatsIn, flatAt, flatsIn } from "./index.ts";
 import * as synth from "./synth_builder/models.ts";
 import * as tram from "./tram_driver/models.ts";
 
+const EYES_SHUT = { missOf: () => Infinity };
 const HOUSE: Building = { ...OPEN_HOUSES.south_street_63, x: 40, z: -25, rotY: 0.7 };
 const PACKS = { tram_driver: bakeVenue(tram.MODELS, tram.WALLS), synth_builder: bakeVenue(synth.MODELS, synth.WALLS) };
 const EMIL = flatAt("south_street_63", "1b");
@@ -38,14 +39,14 @@ function visit() {
   const crowd = new Crowd(async () => emptyFigure());
   const entered = vi.spyOn(crowd, "enter");
   const residents = new Residents();
-  const { stage: things } = standWith([]);
+  const { stage: things, wares } = standWith([]);
   const spotAt = ([across, out]: readonly [number, number]) => {
     const { x, z } = toWorldSpot(home.stance, across, out);
     return new THREE.Vector3(x, home.stance.y, z);
   };
   const wait = async (seconds: number, at: readonly [number, number], hour = 12) => {
     const spot = spotAt(at);
-    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, things };
+    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate: { prepare: () => undefined, enter: () => undefined }, wares, things };
     for (let time = 0; time < seconds; time += 1 / 20) {
       clock += 1 / 20;
       venues.step({ ...frame, clock });
@@ -73,7 +74,7 @@ function visit() {
   const { door } = flatAt("south_street_63", "0b");
   const below = toWorldSpot(HOUSE, door.x - 0.5, door.z);
   const downstairs = new THREE.Vector3(below.x, BLOCK_Y + HOUSES.south_street_63.plan.storeys[0]!.y, below.z);
-  return { home, venues, residents, downstairs, wait, isLetIn, blocks, spotAt, played, tenant, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
+  return { home, venues, residents, downstairs, wait, isLetIn, blocks, spotAt, played, tenant, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2, EYES_SHUT) };
 }
 
 beforeEach(() => {
@@ -96,15 +97,15 @@ describe("a flat behind a knock", () => {
   it("knocks at a flat nobody lives in as well, and hears that nobody is home", async () => {
     const { venues, wait, played, downstairs } = visit();
     await wait(1, LANDING);
-    const knock = venues.deedNear(downstairs, 0)!;
+    const knock = venues.deedNear(downstairs, 0, EYES_SHUT)!;
     expect(knock.verb).toBe("Knock");
     expect(knock.hint.note).toBeUndefined();
     knock.press();
     await wait(2, LANDING);
     expect(played).toHaveBeenCalledTimes(1);
-    expect(venues.deedNear(downstairs, 0)!.hint.note).toBe("Nobody home");
+    expect(venues.deedNear(downstairs, 0, EYES_SHUT)!.hint.note).toBe("Nobody home");
     await wait(4, LANDING);
-    expect(venues.deedNear(downstairs, 0)!.hint.note).toBeUndefined();
+    expect(venues.deedNear(downstairs, 0, EYES_SHUT)!.hint.note).toBeUndefined();
   });
 
   it("opens to a knock from the landing, and only then", async () => {

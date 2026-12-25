@@ -8,6 +8,7 @@ function office() {
   const asked: string[] = [];
   const heard: Record<string, StreetReport[]> = {};
   const isDeaf = new Set<string>();
+  let isCabOut = false;
   const report = (): StreetReport => ({ town: 1, time: Date.now() / 1000, late: [] });
   const watch: StreetWatch = new StreetWatch({
     ask: (page) => {
@@ -15,8 +16,13 @@ function office() {
       if (!isDeaf.has(page)) setTimeout(() => watch.hear(page, report()), 50);
     },
     tell: (page, news) => void (heard[page] ??= []).push(news),
+    isAloneWorthAsking: () => isCabOut,
   });
-  return { watch, asked, heard, isDeaf, report };
+  const sendCab = () => {
+    isCabOut = true;
+    watch.wake();
+  };
+  return { watch, asked, heard, isDeaf, report, sendCab };
 }
 
 describe("one page tells the others where the late cars are", () => {
@@ -28,6 +34,17 @@ describe("one page tells the others where the late cars are", () => {
     watch.join("ann");
     await vi.advanceTimersByTimeAsync(ASKS_EVERY_MS * 3);
     expect(asked).toEqual([]);
+  });
+
+  it("asks somebody who is alone as soon as a cab is out", async () => {
+    const { watch, asked, heard, sendCab } = office();
+    watch.join("ann");
+    sendCab();
+    await vi.advanceTimersByTimeAsync(ASKS_EVERY_MS * 2.5);
+    expect(asked.length).toBeGreaterThan(2);
+    watch.leave("ann");
+    watch.join("ann again");
+    expect(heard["ann again"]).toHaveLength(1);
   });
 
   it("asks the longest present page and tells everybody else, a newcomer at once", async () => {
@@ -75,7 +92,7 @@ it("passes the late cars of the first page on to a page that comes later, over t
   const enter = async (name: string) => (await TestSocket.join(server.port, name)).socket;
   const [ann, bob] = [await enter("Ann"), await enter("Bob")];
   await ann.waitFor("street_asked");
-  const report: StreetReport = { town: 7, time: Date.now() / 1000, late: [{ vehicle: 3, trip: 12, setOff: 100.5, at: 48.25, speed: 0, called: 0, stood: 0, granted: 1 }] };
+  const report: StreetReport = { town: 7, time: Date.now() / 1000, late: [{ vehicle: 3, isHired: false, trip: 12, setOff: 100.5, at: 48.25, speed: 0, called: 0, stood: 0, granted: 1 }] };
   ann.send({ type: "street_report", report });
   expect(await bob.waitFor("street_reported")).toEqual({ type: "street_reported", report });
   const eve = await enter("Eve");

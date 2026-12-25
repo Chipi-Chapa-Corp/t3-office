@@ -5,6 +5,8 @@ type News = Extract<ServerMessage, { readonly type: "chronicle_opened" | "deed_t
 
 const NOTHING: readonly Deed[] = [];
 
+export const noteOfPlace = (place: string, copy: string, name: string): string => `${place}-${copy}-${name}`;
+
 export class ElsewhereStore implements Log {
   readonly #send: (request: ElsewhereRequest) => void;
   #where: Whereabouts | null = null;

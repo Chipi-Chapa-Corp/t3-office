@@ -3,6 +3,7 @@ import type * as THREE from "three";
 import type { Ring } from "../audio/rings.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
+import type { Ware, WaresDesk } from "../things/wares.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
@@ -56,6 +57,8 @@ export interface Pane {
   readonly isRound?: boolean;
 }
 
+export type Sheet = readonly [Vec, Vec, Vec, Vec];
+
 export interface SeatKey {
   readonly code: string;
   readonly label: string;
@@ -74,6 +77,7 @@ export interface Furnishing<Moving extends string = string> {
   readonly pieces: readonly Piece[];
   readonly moving: Readonly<Record<Moving, Piece>>;
   readonly panes: readonly Pane[];
+  readonly sheets?: readonly Sheet[];
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
   readonly keeper: { readonly at: Vec; readonly turn: number } | null;
@@ -85,6 +89,8 @@ export type { Ring };
 export interface Deed {
   readonly at: Vec;
   readonly verb: string;
+  readonly isWithHeld?: true;
+  readonly also?: { readonly verb: string; press(): void };
   press(): void;
 }
 
@@ -93,9 +99,14 @@ export interface SharedNotes {
   write(name: string, note: string): void;
 }
 
+export interface WareRoom extends Omit<WaresDesk, "display"> {
+  display(homes: readonly Pick<Piece & Ware, "id" | "at">[]): void;
+}
+
 export interface LiveRoom<Moving extends string = string> {
   readonly room: Room;
   readonly notes: SharedNotes;
+  readonly wares: WareRoom;
   readonly inWorld: THREE.Matrix4;
   isTaken(asset: string): boolean;
   move(name: Moving, piece: Piece): void;
@@ -109,6 +120,9 @@ export interface LiveRoom<Moving extends string = string> {
   bend(guest: Guest, bend: (skeleton: Skeleton, bearer: BearerBody) => void): void;
   direct(at: Vec, pose: KeeperPose, bend?: (skeleton: Skeleton) => void): void;
   hang(fixture: Fixture): void;
+  prepare(place: string): void;
+  noteFrom(place: string, copy: string, name: string): Bench | null;
+  enter(place: string, copy: string): void;
   inRoom(spot: THREE.Vector3): Vec;
 }
 

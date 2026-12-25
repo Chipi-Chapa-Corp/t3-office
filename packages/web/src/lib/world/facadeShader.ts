@@ -2,9 +2,11 @@ import * as THREE from "three";
 import { CUTAWAY_GLSL } from "./cutaway.ts";
 import { HOUSE_LIGHTS_GLSL } from "./houseLights.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
+import { SOFT_NOISE_GLSL } from "./noiseShader.ts";
 import { type Fabric, fabricsGlsl } from "./patterns/fabrics.ts";
 import { WEFTS } from "./patterns/weaves.ts";
 import { THEME } from "./theme.ts";
+import { WETNESS_GLSL } from "./wetness.ts";
 import { WAVE_GLSL } from "./wind.ts";
 import { WINDOW_GLSL } from "./windows.ts";
 
@@ -67,7 +69,8 @@ uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
 uniform sampler2D uSigns;
-float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+${SOFT_NOISE_GLSL}
+${WETNESS_GLSL}
 float boxEdge(vec2 p, vec2 h) { vec2 q = abs(p) - h; return max(q.x, q.y); }
 float archEdge(vec2 p, vec2 h, float arch) {
   float spring = h.y - h.x;
@@ -145,7 +148,7 @@ if (kind == ${FACADE.inside}) {
 } else if (kind == ${FACADE.smoke}) {
   float age = vWall.z;
   if (length(uv - 0.5) + (0.2 + 0.7 * age) * (cloud.r - 0.62) > 0.42 - 0.24 * age) discard;
-  tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.26, 0.29, 0.36), uNight), uSkyTone * (1.0 - 0.45 * uNight), 0.15 + 0.75 * age);
+  tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.26, 0.29, 0.36), uNight * vPlan.y), uSkyTone * (1.0 - 0.45 * uNight), (0.15 + 0.75 * age) * mix(0.3, 1.0, vPlan.y));
 } else if (kind == ${FACADE.cloth}) {
   tone = base * (0.94 + 0.13 * sin(waveOf(vSpot.xz, uWindTime) - 3.0 * vWall.z));
 } else if (kind == ${FACADE.lamp}) {
@@ -196,9 +199,9 @@ if (kind >= ${FACADE.inside} && kind <= ${FACADE.tiles}) {
     lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
   }
   float houseLight = houseLightAt(vSpot.xz);
-  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
+  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * 0.5 * houseLight * beyondLamps(vSpot);
   tone *= mix(uUnlitTone, 1.0, houseLight);
-  warmth = 0.9;
+  warmth = 0.9 * beyondLamps(vSpot);
 }
 if (isWall) {
   vec3 trim = kind == ${FACADE.stucco} || kind == ${FACADE.clapboard} ? base * 1.12 + 0.05 : vec3(0.80, 0.74, 0.64);

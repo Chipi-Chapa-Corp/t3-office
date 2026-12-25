@@ -1,14 +1,19 @@
 import type { SoundSpot } from "../soundEngine.ts";
 import { type Placement, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
+import { GARDEN_USES } from "./gardenUses.ts";
+import type { Knock } from "./knock.ts";
 import { SHOP_USES } from "./shopUses.ts";
-import { SLOSH } from "./thingSounds.ts";
+import { CROSSING_TICKS, DUCK_SQUEAKS, LAMP_HUMS } from "./streetSounds.ts";
+import { CRACKLE, PAPER, SLOSH, SPLASH, touch, UMBRELLA_OPENS } from "./thingSounds.ts";
 
 export interface UseState {
   readonly action: string;
   readonly isDark?: true;
   readonly isRunning?: true;
+  readonly isInviting?: true;
   readonly lends?: string;
+  readonly knock?: Knock;
 }
 
 export interface Moment {
@@ -45,11 +50,22 @@ const SWITCHED = {
   sound: (sounds, state) => sounds.cue(state === 0 ? "lampOn" : "lampOff"),
 } as const satisfies Pick<Use, "states" | "sound">;
 
+const knocked = (action: string, knock: Knock): Pick<Use, "states"> => ({ states: [{ action, knock }] });
+
 export const USES = {
+  blueprint_table: [{ title: "Drawing table", centre: [0, 0.45, 0], size: [1.85, 0.9, 1.05], states: [{ action: "Take a drawing", lends: "page" }], sound: (sounds) => sounds.play(PAPER) }],
   floor_lamp: [{ ...SWITCHED, title: "Floor lamp", centre: [0, 0.87, 0.17], size: [0.42, 1.74, 0.74] }],
+  hydrant: [{ ...knocked("Give it a turn", { seconds: 0.7, sway: 0.03, splashes: 0.4 }), title: "Hydrant", centre: [0, 0.37, 0], size: [0.5, 0.74, 0.5], sound: (sounds) => sounds.play(SPLASH) }],
+  lamp: [{ ...knocked("Knock", { seconds: 1.1, sway: 0.008, isFlickering: true }), title: "Street lamp", centre: [0, 1.4, 0], size: [0.36, 2.8, 0.36], sound: (sounds) => [touch("metal"), CRACKLE, LAMP_HUMS].forEach((ring) => sounds.play(ring)) }],
+  mailbox: [{ ...knocked("Rattle the flap", { seconds: 0.7, sway: 0.03 }), title: "Mailbox", centre: [0, 0.5, 0], size: [0.55, 1, 0.5], sound: (sounds) => sounds.play(touch("metal")) }],
+  parasol: [{ ...knocked("Spin", { seconds: 2.4, sway: 0.015, turns: 1 }), title: "Parasol", centre: [0, 1.35, 0], size: [0.6, 2.7, 0.6], sound: (sounds) => sounds.play(UMBRELLA_OPENS) }],
   printer: [{ title: "Printer", centre: [0, 0.6, 0], size: [0.95, 1.2, 0.55], states: [{ action: "Print a page", lends: "page" }], sound: (sounds) => sounds.cue("paper") }],
+  rubber_duck: [{ ...knocked("Squeeze", { seconds: 1, sway: 0.16 }), title: "Rubber duck", centre: [0, 0.55, 0], size: [0.9, 1.15, 1.1], sound: (sounds) => sounds.play(DUCK_SQUEAKS) }],
   server_rack: [{ ...SWITCHED, title: "Servers", centre: [0, 0.95, -0.06], size: [0.86, 1.9, 0.86] }],
+  traffic_light: [{ ...knocked("Press the button", { seconds: 1.4, sway: 0 }), title: "Traffic light", centre: [0, 1.5, 0], size: [0.36, 3, 0.36], sound: (sounds) => sounds.play(CROSSING_TICKS) }],
   water_cooler: [{ title: "Water cooler", centre: [0, 0.75, 0], size: [0.46, 1.5, 0.5], states: [{ action: "Pour a cup", lends: "water" }], sound: (sounds) => sounds.play(SLOSH, 0.6) }],
+  ...GARDEN_USES,
+  wheelbarrow: [{ ...knocked("Rock", { seconds: 0.9, sway: 0.06 }), title: "Wheelbarrow", centre: [0, 0.35, 0], size: [0.8, 0.7, 1.9], sound: (sounds) => sounds.play(touch("wood")) }],
   ...SHOP_USES,
 } as const satisfies Readonly<Record<string, readonly Use[]>>;
 

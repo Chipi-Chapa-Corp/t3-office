@@ -58,6 +58,10 @@ export interface Names {
   readonly arrival: string;
 }
 
+export interface Prop extends Piece {
+  readonly isWhole?: true;
+}
+
 export interface Setting<N extends Names = Names> {
   readonly arrivals: Readonly<Record<N["arrival"] | "start", Arrival>>;
   readonly air: Air;
@@ -66,9 +70,9 @@ export interface Setting<N extends Names = Names> {
   readonly walls: readonly Block[];
   readonly gates: Readonly<Record<N["gate"], Block>>;
   readonly footings: Readonly<Record<N["footing"], FloorPiece>>;
-  readonly pieces: readonly Piece[];
+  readonly pieces: readonly Prop[];
   readonly borrowed: readonly Piece[];
-  readonly moving: Readonly<Record<N["moving"], Piece>>;
+  readonly moving: Readonly<Record<N["moving"], Prop>>;
   readonly panes: readonly Pane[];
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
@@ -77,7 +81,7 @@ export interface Setting<N extends Names = Names> {
   readonly voices: Readonly<Record<N["voice"], Score>>;
 }
 
-export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct" | "inWorld" | "inRoom" | "sculpt" | "hang" | "isTaken" | "shine"> {
+export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct" | "inWorld" | "inRoom" | "sculpt" | "hang" | "isTaken" | "shine" | "prepare" | "enter" | "noteFrom" | "wares"> {
   readonly copy: string;
   readonly brief: string;
   readonly log: Log;
@@ -96,11 +100,19 @@ export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N[
   leave(): void;
 }
 
-export interface Figure {
+export interface Double {
   readonly like: string;
   readonly place: THREE.Matrix4;
   bend?(skeleton: Skeleton): void;
 }
+
+export interface Character {
+  readonly wears: string;
+  readonly place: THREE.Matrix4;
+  bend(skeleton: Skeleton): void;
+}
+
+export type Figure = Double | Character;
 
 export interface Companion extends Guest {
   readonly turn: number;

@@ -1,6 +1,6 @@
 import { type OfficeLayout, type PlacedFurniture, type Rect } from "./office.ts";
 import { getWalkableRects } from "./walkable.ts";
-import { buildDeskChairReach, buildOfficeColliders, distanceToCollider, type Collider } from "./solids.ts";
+import { BODY_SLAB, buildDeskChairReach, buildOfficeColliders, distanceToCollider, type Collider } from "./solids.ts";
 
 export interface Point2D {
   readonly x: number;
@@ -108,7 +108,7 @@ export function buildOfficeNavGrid(
   const colliders = [
     ...buildOfficeColliders(layout, furniture),
     ...buildDeskChairReach(layout),
-    ...(options.outdoorColliders ?? []),
+    ...(options.outdoorColliders ?? []).filter(({ bottom }) => bottom < BODY_SLAB.to),
   ];
   for (const collider of colliders) {
     const reachX = collider.reachX + agentRadius;

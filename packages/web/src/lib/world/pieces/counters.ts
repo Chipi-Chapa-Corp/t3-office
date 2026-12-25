@@ -58,6 +58,16 @@ export function plinths(a: Carver, heights: readonly number[], color: number): v
   });
 }
 
+const SOLD = 0.09;
+const PULLED_OUT = 0.26;
+
+export function stocked(a: Carver, count: number, width: number, put: (x: number, y: number) => void): void {
+  along(count, width, (x) => {
+    const [luck, reach] = [a.random(), a.random()];
+    if (luck >= SOLD) put(x, luck < PULLED_OUT ? -0.035 - reach * 0.05 : (reach - 0.5) * 0.02);
+  });
+}
+
 function cabinet(a: Carver, back: number): void {
   a.box([1.28, 0.012, 2.1], [0, 0.18, 1.06], blend(back, IRON, 0.4));
   planks(a, 7, [1.2, 0.02, 1.98], [0, 0.165, 1.1], back);

@@ -5,13 +5,14 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
-import { ACCENTS } from "./accents.ts";
 import { venueOf } from "../venues/index.ts";
+import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
 import type { RoadGate } from "./cityPlan.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { frameCity } from "./place.ts";
+import { hasShop } from "./shopPlan.ts";
 import { measureOverlap, type Spot } from "./testing/footprints.ts";
 import { walkFrom } from "./testing/walkFrom.ts";
 import { LAMP } from "./townPlan.ts";
@@ -73,9 +74,10 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     expect(pools.filter((pool) => !lamps.some(({ x, z }) => x === pool.x && z === pool.z))).toEqual([]);
   });
 
-  it("has a shop of every trade", () => {
-    const inTown = place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z));
-    expect(new Set(inTown.map(({ trade }) => trade))).toEqual(new Set(SIGNS.filter((trade) => !venueOf(trade)?.hall)));
+  it("has a shop of every trade, in the old town or in a quarter", () => {
+    const inTown = new Set(place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z)).map(({ trade }) => trade));
+    const inQuarters = new Set(skyline.filter((building) => !place.plan.buildings.includes(building) && hasShop(building)).map(({ sign }) => SIGNS[sign]));
+    expect(SIGNS.filter((trade) => !venueOf(trade)?.hall && !inTown.has(trade) && !inQuarters.has(trade))).toEqual([]);
   });
 
   it("has no shop the edge of the town cuts through", () => {

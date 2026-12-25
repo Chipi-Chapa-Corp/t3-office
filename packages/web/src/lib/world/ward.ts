@@ -6,6 +6,7 @@ import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { canopiesOf } from "../weather/canopies.ts";
 import type { Canopy } from "../weather/rainfall.ts";
+import type { OpenHouses } from "./houses/open/openHouses.ts";
 import type { Building, Disc, Placement } from "./plan.ts";
 import { SEAT_POSES } from "./seatPoses.ts";
 import { TownSeats } from "./seats.ts";
@@ -47,7 +48,11 @@ export class Ward {
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
 
-  constructor({ buildings, placements, things, solids, pond, indoors }: Outdoors, readonly shops: Shops) {
+  constructor(
+    { buildings, placements, things, solids, pond, indoors }: Outdoors,
+    readonly shops: Shops,
+    readonly houses: OpenHouses,
+  ) {
     const [blocking, shrubs, stones] = [solids.blocking, solids.shrubs, solids.stones].map(openColliders) as [Collider[], Collider[], Collider[]];
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];

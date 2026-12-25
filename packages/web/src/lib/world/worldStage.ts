@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
+import { letSunInto } from "../render/paneSun.ts";
 import { type OfficeLayout, type PlacedFurniture, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
@@ -18,6 +19,7 @@ import { placeHome } from "../things/homes.ts";
 import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
+import { partsOf } from "../things/uses.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { EggFrame, Outside } from "../eggs/egg.ts";
@@ -46,6 +48,7 @@ import { Residents } from "../venues/residents.ts";
 import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
 import type { QuarterStage } from "./quarters/quarterStage.ts";
+import { sunniestNear } from "./shopRooms.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -88,7 +91,7 @@ export interface StageFrame {
   readonly gloom: Gloom;
   readonly isAway: boolean;
   readonly eggs: (Pick<EggFrame, "you" | "others" | "flying" | "cars"> & { readonly outside: Outside }) | null;
-  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches"> | null;
+  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches" | "gate" | "wares"> | null;
 }
 
 interface Interior {
@@ -113,7 +116,7 @@ interface Exterior {
   batches: readonly Fixture[];
   street: KitBatch | null;
   bystanders: Bystanders | null;
-  readonly cellar: CellarRoom;
+  cellar: CellarRoom | null;
   readonly houses: HouseStage;
   readonly lid: CellarLid;
   jets: FountainJets | null;
@@ -218,7 +221,7 @@ export class WorldStage {
     const { cellar, houses, lid } = this.#exterior!;
     const { cellar: below } = frame.place.plan;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
-    const isReady = room !== below || cellar.isFitted;
+    const isReady = room !== below || cellar?.isFitted === true;
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.place.open.buildings, frame.peek, dt);
     frame.place.flow.draw(this.#camera.position, dt);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
@@ -227,14 +230,15 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    houses.approach(frame.focus, this.#cutaway.opened, this.#kit);
+    houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
-    if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
+    if (cellar?.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
+    letSunInto(...sunniestNear(shops.list, frame.focus));
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     this.#runEggs(frame, dt);
@@ -417,18 +421,19 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar, place.cellarParty), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, eggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: null, houses: new HouseStage(place.houses, place.plan.buildings, () => this.#kit), jets: null, songbirds: null, eggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     const { town } = place;
-    const outdoors = town.placements.filter((placement) => !town.sways.placements.includes(placement));
+    const outdoors = town.placements.filter((placement) => !town.sways.placements.includes(placement)).flatMap((placement) => [placement, ...partsOf(placement)]);
     const homes = town.outdoorThings.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(town.outdoorThings, street, outdoors.length);
+    things.uses.attach("town", outdoors, street, (_, x, z) => place.shops.roomAt(x, z) === null);
     const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
     shelves.add(outdoors, street);
-    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, town.canopies);
+    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, town.canopies, (placement) => things.uses.isInviting(placement));
     const movers = [town.sways, place.life, place.fireflies, town.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;
@@ -440,8 +445,10 @@ export class WorldStage {
     exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
+    const cellar = new CellarRoom(place.plan.cellar, place.cellarParty, this.#kit, shelves);
+    exterior.cellar = cellar;
     exterior.batches = [
-      exterior.cellar,
+      cellar,
       exterior.houses,
       street,
       moving,
@@ -473,7 +480,7 @@ export class WorldStage {
       });
     }
     let isNew = false;
-    if (this.#kit) for (const stage of this.#quarterStages) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec, dt }) || isNew;
+    if (this.#kit) for (const stage of this.#quarterStages) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, opened: this.#cutaway.opened, seconds: timeSec, dt }) || isNew;
     return isNew;
   }
 

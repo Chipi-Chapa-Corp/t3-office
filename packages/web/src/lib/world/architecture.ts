@@ -5,6 +5,7 @@ import { seeded } from "./random.ts";
 import { HALL_WALLS } from "../venues/hallWalls.ts";
 import { planHalls } from "./halls.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
+import { isLarge } from "./houses/large/hallCover.ts";
 import { HALLS } from "./houses/large/halls.ts";
 import { raiseHouse } from "./houses.ts";
 import { LANDMARKS } from "./landmarks.ts";
@@ -95,6 +96,7 @@ export interface RaisedBlock {
   readonly glass: PackedOutline;
   readonly shade: PackedOutline;
   readonly outdoors: readonly Placement[];
+  readonly glimpse?: RaisedBlock;
 }
 
 type House = Building & { readonly kind: Exclude<BuildingKind, "hall"> };
@@ -110,7 +112,7 @@ function raise(site: Site, b: House, lots: ReadonlyMap<Building, Lot>, groundY: 
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
-  else if (b.kind === "shopping_centre" || b.kind === "market_hall") {
+  else if (isLarge(b.kind)) {
     HALLS[b.kind].raise(site, b);
     HALLS[b.kind].glaze(site);
   } else return MONUMENTS[b.kind](site, b);
@@ -133,7 +135,7 @@ function splitIntoBlocks(buildings: readonly House[]): Iterable<{ readonly x: nu
 export function raiseBuildings(buildings: readonly Building[], groundY: number): readonly RaisedBlock[] {
   const site = new Site();
   const lots = surveyLots(buildings);
-  const halls = planHalls(buildings).flatMap((hall) => HALL_WALLS[hall.trade]?.(hall) ?? []);
+  const halls = planHalls(buildings).flatMap((hall) => HALL_WALLS[hall.trade]?.(hall, lots.get(hall.building)!) ?? []);
   const houses = Array.from(splitIntoBlocks(buildings.filter(isHouse)), ({ x, z, members }) => {
     site.clear(x, z);
     for (const b of members) raise(site, b, lots, groundY);

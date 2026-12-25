@@ -43,6 +43,7 @@ const REACH = 5.5;
 const ARM = 2.6;
 const AHEAD = Math.cos(0.85);
 const UNDER_FOOT = 0.4;
+const SEEN = { aside: 0.35, above: 0.35, below: 1.3 } as const;
 const FRAME = { side: 0.8, below: -0.72, above: 0.74, nearest: -0.2 } as const;
 const CAPTION = { ahead: 3, below: 0.75, belowDials: 1.6, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
@@ -170,7 +171,11 @@ interface Peering {
   fov: number;
 }
 
-export class Viewpoint {
+export interface Gaze {
+  readonly missOf: (at: readonly [number, number, number]) => number;
+}
+
+export class Viewpoint implements Gaze {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
   readonly frame = new THREE.Matrix4();
@@ -367,6 +372,17 @@ export class Viewpoint {
     return away < UNDER_FOOT || -dx * Math.sin(yaw) - dz * Math.cos(yaw) > away * AHEAD;
   }
 
+  readonly missOf: Gaze["missOf"] = ([x, y, z]) => {
+    const sight = this.isFirstPerson ? this.sight : null;
+    if (!sight) return Infinity;
+    const { origin, direction } = sight;
+    const [dx, dz, level] = [x - origin.x, z - origin.z, Math.hypot(direction.x, direction.z)];
+    const along = (dx * direction.x + dz * direction.z) / level ** 2;
+    const aside = Math.abs(dx * direction.z - dz * direction.x) / level;
+    const above = origin.y + direction.y * along - y;
+    return along > 0 && aside < SEEN.aside && above < SEEN.above && above > -SEEN.below ? aside : Infinity;
+  };
+
   keepInSight(at: readonly [number, number, number]): readonly [number, number, number] {
     if (!this.isFirstPerson) return at;
     framed.set(...at).applyMatrix4(this.#camera.matrixWorldInverse);
@@ -421,7 +437,7 @@ export class Viewpoint {
     if (space) arm = clearSpace(this.look, direction, arm, space);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
     const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z, y) + ABOVE_FLOOR;
-    while (!space && arm > SHORTEST_ARM && leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
+    while (arm > SHORTEST_ARM && (space ? isInside(reachOut(), solids) : leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position)))) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
     arm = this.#arm;
     reachOut();

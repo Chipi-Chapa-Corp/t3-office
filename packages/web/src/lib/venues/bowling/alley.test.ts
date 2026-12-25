@@ -5,6 +5,7 @@ import type { Deed, Guest, LiveRoom, Moment, Room, Running } from "../venue.ts";
 import { ALLEY } from "./alley.ts";
 import { RACK_OUT } from "./furnish.ts";
 import { FOUL_LINE, HALL, LANES, PAIRS } from "./hall.ts";
+import { NO_WARES } from "../testing/stubRoom.ts";
 
 const ROOM: Room = { ...HALL, deep: 0.5, doorX: -2.3, paint: 0, seed: 1, parts: [{ x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }] };
 const FRAME = 1 / 60;
@@ -21,13 +22,14 @@ class Client {
     const room: LiveRoom = {
       room: ROOM,
       inWorld: new THREE.Matrix4(),
+      wares: NO_WARES,
       notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void (work ? notes.set(name, { id: name, work, by: id, at: now() * 1000 }) : notes.delete(name)) },
       pose: (name, place) => void (name.startsWith("pin") && this.pins.set(name, place.clone())),
       offer: (deed) => void this.deeds.push(deed),
       inRoom: ({ x, y, z }) => [x, y, z],
       sculpt: () => ignore,
       isTaken: () => false,
-      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
+      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
     };
     this.#running = ALLEY.run(room);
   }

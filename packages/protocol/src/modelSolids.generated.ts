@@ -69,6 +69,17 @@ export const MODEL_SOLIDS = {
     { x: 0.15, z: 0.125, halfW: 0.025, halfD: 0.05, round: 0, bottom: 1.4, top: 2.049 },
     { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 2.017, top: 2.05 },
   ],
+  "furniture/gong": [
+    { x: 0, z: 0, halfW: 0.7, halfD: 0.075, round: 0, bottom: 0, top: 0.424 },
+    { x: 0.613, z: 0.025, halfW: 0.087, halfD: 0.15, round: 0, bottom: 0, top: 0.424 },
+    { x: 0, z: 0, halfW: 0.7, halfD: 0.1, round: 0, bottom: 0, top: 1.858 },
+    { x: -0.712, z: 0, halfW: 0.012, halfD: 0.075, round: 0, bottom: 1.742, top: 1.939 },
+    { x: -0.5, z: -0.062, halfW: 0.05, halfD: 0.012, round: 0, bottom: 1.742, top: 1.939 },
+    { x: 0.5, z: -0.062, halfW: 0.05, halfD: 0.012, round: 0, bottom: 1.742, top: 1.939 },
+    { x: 0.713, z: 0, halfW: 0.012, halfD: 0.075, round: 0, bottom: 1.742, top: 1.939 },
+    { x: -0.487, z: 0.062, halfW: 0.062, halfD: 0.012, round: 0, bottom: 1.742, top: 1.939 },
+    { x: 0.475, z: 0.062, halfW: 0.05, halfD: 0.012, round: 0, bottom: 1.742, top: 1.939 },
+  ],
   "furniture/jukebox": [
     { x: 0, z: 0, halfW: 0.625, halfD: 0.325, round: 0, bottom: 0, top: 0.93 },
     { x: -0.125, z: -0.275, halfW: 0.3, halfD: 0.025, round: 0, bottom: 0, top: 1.12 },

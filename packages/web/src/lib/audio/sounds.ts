@@ -927,6 +927,20 @@ export const SOUNDS = {
       }
     },
   },
+  whistle: {
+    variants: 3,
+    seconds: 1,
+    level: -30,
+    reach: 40,
+    echo: 0.5,
+    render(out, random) {
+      const pitch = between(random, 0.96, 1.04);
+      for (const [at, fromHz, hz, hold] of [[0.01, 1450, 2650, 0.1], [0.26, 2850, 1700, 0.3]] as const) {
+        for (const [ratio, share] of [[1, 1], [2.01, 0.07]] as const) addMode(out, { hz: hz * pitch * ratio, fromHz: fromHz * pitch * ratio, glide: hold * 0.5, gain: 0.2 * share, decay: 0.03, attack: 0.018, hold, at });
+        addAir(out, random, { at, seconds: hold + 0.06, peak: 0.5, hz: 2600, sweep: 1.1, focus: 1.4, gain: 0.02 });
+      }
+    },
+  },
   bite: {
     variants: 4,
     seconds: 0.6,

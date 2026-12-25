@@ -35,12 +35,17 @@ const SEED_STEPS = 65535;
 export const MASONRY_UNIT = 1 / PER_METRE;
 export const UNPACK_PLAN = `/ vec4(vec3(${PLAN_STEPS}.0), ${SEED_STEPS}.0)`;
 const THIN = 0.1;
-const ARCH_STEPS = 6;
-const ARCH_COS = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.cos(Math.PI * (1 - i / ARCH_STEPS)));
-const ARCH_SIN = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.sin(Math.PI * (1 - i / ARCH_STEPS)));
+const WIDE_FROM = 5;
+const [ARC, WIDE_ARC] = [arcOf(6), arcOf(24)] as const;
+const arcFor = (width: number) => (width > WIDE_FROM ? WIDE_ARC : ARC);
 
 export function fromLeft(a: Opening, b: Opening): number {
   return a.x - b.x;
+}
+
+function arcOf(steps: number) {
+  const along = (share: (turn: number) => number) => Float64Array.from({ length: steps + 1 }, (_, i) => share(Math.PI * (1 - i / steps)));
+  return { steps, cos: along(Math.cos), sin: along(Math.sin) };
 }
 
 function lookOf(kind: FacadeKind, color: number): number {
@@ -50,6 +55,12 @@ function lookOf(kind: FacadeKind, color: number): number {
 
 function baysOf(plan: Plan): number {
   return plan === FLAT ? FLAT_BAYS : pair(plan[0] * PLAN_STEPS, plan[1] * PLAN_STEPS);
+}
+
+const UNGLAZED: ReadonlySet<FacadeKind> = new Set(["brick", "stucco", "stone", "clapboard"]);
+
+function baysOfBlock(kind: FacadeKind): number {
+  return baysOf(UNGLAZED.has(kind) ? BLANK : FLAT);
 }
 
 function seedsOf(plan: Plan): number {
@@ -181,8 +192,9 @@ export class Masonry {
       panel(from, left, y0, y1);
       panel(left, right, y0, y);
       if (arch === 0) panel(left, right, top, y1);
-      for (let i = 1; arch > 0 && i <= ARCH_STEPS; i += 1) {
-        this.#patch(x0, y0, size, z, look, bays, seeds, x + (ARCH_COS[i - 1]! * w) / 2, spring + ARCH_SIN[i - 1]! * arch, x + (ARCH_COS[i]! * w) / 2, spring + ARCH_SIN[i]! * arch, y1, y1);
+      const { steps, cos, sin } = arcFor(w);
+      for (let i = 1; arch > 0 && i <= steps; i += 1) {
+        this.#patch(x0, y0, size, z, look, bays, seeds, x + (cos[i - 1]! * w) / 2, spring + sin[i - 1]! * arch, x + (cos[i]! * w) / 2, spring + sin[i]! * arch, y1, y1);
       }
       if (reveal) this.#jambs(left, right, y, spring, x, arch, z, reveal.depth, lookOf("plain", reveal.color));
       from = right;
@@ -201,11 +213,12 @@ export class Masonry {
     store.edge(1, 0, 4, 5, wide, depth, depth, Stance.DOWN, look);
     if (arch === 0) return store.edge(3, 2, 6, 7, wide, depth, depth, Stance.UP, look);
     const side = edgeReach(depth, 1, 1);
-    for (let i = 1; i <= ARCH_STEPS; i += 1) {
-      const ax = x + (ARCH_COS[i - 1]! * wide) / 2;
-      const ay = spring + ARCH_SIN[i - 1]! * arch;
-      const bx = x + (ARCH_COS[i]! * wide) / 2;
-      const by = spring + ARCH_SIN[i]! * arch;
+    const { steps, cos, sin } = arcFor(wide);
+    for (let i = 1; i <= steps; i += 1) {
+      const ax = x + (cos[i - 1]! * wide) / 2;
+      const ay = spring + sin[i - 1]! * arch;
+      const bx = x + (cos[i]! * wide) / 2;
+      const by = spring + sin[i]! * arch;
       this.#lay(ax, ay, z, bx, by, z, bx, by, z - depth, ax, ay, z - depth, look, FLAT_BAYS, 0, side);
     }
   }
@@ -222,7 +235,7 @@ export class Masonry {
     const store = this.#store;
     const stance = this.#stance;
     this.#block(x0, x1, y, y1, z, front);
-    store.put(0, 1, 2, 3, wide, high, stance.front, lookOf(kind, color));
+    store.put(0, 1, 2, 3, wide, high, stance.front, lookOf(kind, color), baysOfBlock(kind));
     store.edge(1, 5, 6, 2, deep, high, deep, stance.right, plain);
     store.edge(4, 0, 3, 7, deep, high, deep, stance.left, plain);
     store.edge(4, 5, 1, 0, wide, deep, deep, Stance.DOWN, plain);
@@ -268,11 +281,12 @@ export class Masonry {
     const high = arch > 0 ? arch + width : 0;
     const plain = lookOf("plain", color);
     const side = edgeReach(out, 1, 1);
-    for (let i = 1; i <= ARCH_STEPS; i += 1) {
-      const cosA = ARCH_COS[i - 1]!;
-      const sinA = ARCH_SIN[i - 1]!;
-      const cosB = ARCH_COS[i]!;
-      const sinB = ARCH_SIN[i]!;
+    const { steps, cos, sin } = arcFor(w);
+    for (let i = 1; i <= steps; i += 1) {
+      const cosA = cos[i - 1]!;
+      const sinA = sin[i - 1]!;
+      const cosB = cos[i]!;
+      const sinB = sin[i]!;
       const cx = x + cosB * wide;
       const cy = spring + sinB * high;
       const dx = x + cosA * wide;
@@ -319,11 +333,11 @@ export class Masonry {
     const wide = x1 - x0;
     const high = y1 - y;
     const deep = z1 - z0;
-    const look = lookOf(kind, color);
-    this.#store.put(0, 1, 2, 3, wide, high, front, look);
-    this.#store.put(1, 5, 6, 2, deep, high, right, look);
-    this.#store.put(4, 0, 3, 7, deep, high, left, look);
-    this.#store.put(5, 4, 7, 6, wide, high, back, look);
+    const [look, bays] = [lookOf(kind, color), baysOfBlock(kind)];
+    this.#store.put(0, 1, 2, 3, wide, high, front, look, bays);
+    this.#store.put(1, 5, 6, 2, deep, high, right, look, bays);
+    this.#store.put(4, 0, 3, 7, deep, high, left, look, bays);
+    this.#store.put(5, 4, 7, 6, wide, high, back, look, bays);
     this.#store.put(3, 2, 6, 7, wide, deep, Stance.UP, lookOf(top, color));
     this.#store.put(4, 5, 1, 0, wide, deep, Stance.DOWN, lookOf("plain", color));
   }

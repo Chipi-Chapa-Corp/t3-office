@@ -18,7 +18,7 @@ import { collideThing, matrixOf, restingAs } from "./spots.ts";
 import { KitMix } from "./kitMix.ts";
 import { type Section, Stockroom, type Unknown } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
-import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
+import { AT_REST, type Leaning, type Made, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 import { Usables } from "./usables.ts";
 import type { SoundSpot } from "../soundEngine.ts";
@@ -101,6 +101,7 @@ export interface IncomingThing {
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
   readonly heard: (at: ThingSpot["at"], sound: (sounds: SoundSpot) => void) => void;
+  readonly splashed: (at: ThingSpot["at"]) => void;
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
@@ -168,10 +169,11 @@ export class ThingStage {
   #settled: readonly RestingThing[] = [];
   readonly #glides = new Map<string, { readonly from: THREE.Matrix4; readonly since: number }>();
   #colliders = new ColliderField([]);
-  #drawn: { readonly version: number; readonly kit: Kit | null; readonly models: number | undefined } | null = null;
+  #drawn: { readonly version: number; readonly kit: Kit | null; readonly models: number | undefined; readonly changesAt: number } | null = null;
+  readonly #displayed = new Map<object, readonly ThingHome[]>();
 
   constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, benches: BenchStore, events: StageEvents) {
-    this.uses = new Usables(benches, events.heard);
+    this.uses = new Usables(benches, events.heard, events.splashed);
     this.#store = store;
     this.goods = new Stockroom(store);
     this.#carriageOf = carriageOf;
@@ -188,7 +190,11 @@ export class ThingStage {
   }
 
   get vacancies(): readonly FoundThing[] {
-    return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
+    return this.#onRacks.flatMap((home) => (this.#store.isHome(home.id) ? [] : [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }]));
+  }
+
+  get #onRacks(): readonly ThingHome[] {
+    return [...this.#racked, ...[...this.#displayed.values()].flat()];
   }
 
   gapOf(id: string): readonly FoundThing[] {
@@ -260,6 +266,12 @@ export class ThingStage {
 
   furnish(racked: readonly ThingHome[]): void {
     this.#racked = racked;
+    this.#drawn = null;
+  }
+
+  display(owner: object, homes: readonly ThingHome[]): void {
+    if (homes.length > 0) this.#displayed.set(owner, homes);
+    else this.#displayed.delete(owner);
     this.#drawn = null;
   }
 
@@ -368,8 +380,14 @@ export class ThingStage {
   refresh(kit: Kit | null): boolean {
     const { version } = this.#store;
     const models = kit?.ranges.length;
-    if (!this.#areas || (this.#drawn?.version === version && this.#drawn.kit === kit && this.#drawn.models === models)) return false;
-    this.#drawn = { version, kit, models };
+    if (!this.#areas || (this.#drawn?.version === version && this.#drawn.kit === kit && this.#drawn.models === models && this.#store.now < this.#drawn.changesAt)) return false;
+    this.#drawn = { version, kit, models, changesAt: Infinity };
+    let changesAt = Infinity;
+    const dress = (id: string, spec: ThingSpec, motion: ThingMotion, made: Made = []): Placement[] => {
+      const look = spec.looks?.(id, made, this.#store.now);
+      if (look) changesAt = Math.min(changesAt, look.changesAt);
+      return spec.pieces(motion).map(({ asset }) => lay(look?.asset ?? asset, id, spec));
+    };
     const resting: FoundThing[] = [];
     const sunk: FoundThing[] = [];
     const flying: FlyingThing[] = [];
@@ -385,21 +403,21 @@ export class ThingStage {
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
     }
-    for (const home of this.#racked) {
-      if (this.#store.get(home.id) !== null) continue;
+    for (const home of this.#onRacks) {
+      if (!this.#store.isHome(home.id)) continue;
       const [spec, spot, first] = [specOf(home.id)!, homeSpot(home), placements.length];
-      placements.push(...spec.pieces(AT_REST).map(({ asset }) => lay(asset, home.id, spec)));
+      placements.push(...dress(home.id, spec, AT_REST, this.#store.get(home.id)?.made));
       const found = { ...this.#rest(home.id, spec, spot), press: home.press };
       resting.push(found);
       settled.push({ ...found, first, place: matrixOf(spot), motion: AT_REST });
     }
     this.#layGoods();
     for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
-    for (const [id, { place, step }] of this.#store.entries()) {
+    for (const [id, { place, step, made }] of this.#store.entries()) {
       const spec = specOf(id);
       if (!spec || place.type === "home") continue;
       const first = placements.length;
-      const lie = (motion: ThingMotion) => placements.push(...spec.pieces(motion).map(({ asset }) => lay(asset, id, spec)));
+      const lie = (motion: ThingMotion) => placements.push(...dress(id, spec, motion, made));
       if (place.type === "held" || place.type === "worn") {
         carried.push({ id, by: place.by, spec, first, shown: new THREE.Matrix4() });
         lie(AT_REST);
@@ -428,6 +446,7 @@ export class ThingStage {
       settled.push({ ...found, first, place: matrixOf(spot), motion });
       lie(motion);
     }
+    this.#drawn = { version, kit, models, changesAt };
     this.goods.seek([...this.#unknown()]);
     this.#resting = resting;
     this.#sunk = sunk;
@@ -569,7 +588,7 @@ export class ThingStage {
     this.#moved?.dispose();
     this.root.clear();
     this.root.add(this.goods.root);
-    this.#moved = new KitMix(this.goods.kitOf, placements, "street");
+    this.#moved = new KitMix(this.goods.kitOf, placements, "sheltered");
     this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);
   }

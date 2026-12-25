@@ -12,7 +12,7 @@ export const SHOP_EASTER_EGGS: Readonly<Partial<Record<Shop["trade"], string>>> 
   CAFÉ: "this_is_fine_dog",
   BOOKS: "sorting_hat_stand",
   DELI: "stonks_board",
-  RECORDS: "twin_peaks_log",
+  BAKERY: "twin_peaks_log",
   GUITARS: "deadlock_trooper",
   ARCADE: "doge_shrine",
   TOYS: "doge_shrine",

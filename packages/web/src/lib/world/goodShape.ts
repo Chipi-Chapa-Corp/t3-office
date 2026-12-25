@@ -8,6 +8,8 @@ const LAID = RAISED.clone().invert();
 const QUARTER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const HALF_A_HAND = 0.035;
 const WRIST_OUT = 0.06;
+const ROUNDED_OFF = 0.02;
+const TOWARDS_THE_MIDDLE = [0, 0.25, 0.5, 0.75, 1] as const;
 const box = new THREE.Box3();
 const point = new THREE.Vector3();
 
@@ -60,8 +62,10 @@ export function measureGood(kind: GoodKind, { position, index }: Pick<PackedGeom
   const slice = widthOf(narrowest) / 2 < CLOSES_AROUND ? narrowest : slices[0]!;
   const at = slice.getCenter(new THREE.Vector3()).toArray();
   const half = slice.getSize(new THREE.Vector3()).divideScalar(2).toArray();
-  const [back, near] = [slice.min.z + Math.min(half[2], WRIST_OUT), slice.max.x - Math.min(half[0], WRIST_OUT)];
+  const [back, front] = [slice.min.z + Math.min(half[2], WRIST_OUT), slice.max.x - Math.min(half[0], WRIST_OUT)];
   const besideAHand = (axis: "x" | "z", middle: number) => [underAHand(corners, "y", at[1], axis, middle), slice].find((touched) => !touched.isEmpty())!;
+  const isFlat = ({ min, max }: THREE.Box3) => max.z - min.z > half[2] * 2 - ROUNDED_OFF;
+  const near = TOWARDS_THE_MIDDLE.map((share) => THREE.MathUtils.lerp(front, at[0], share)).find((x) => isFlat(besideAHand("x", x))) ?? at[0];
   const [behind, beside, sole] = [besideAHand("z", back), besideAHand("x", near), underAHand(corners, "z", trayGrip(measures), "x", 0)];
   const girth: GoodShape["girth"] = { at, half, outside: [behind.min.x, at[1], back], under: [0, sole.isEmpty() ? 0 : sole.min.y, trayGrip(measures)], ends: [[near, at[1], beside.min.z], [near, at[1], beside.max.z]] };
   return { foot: foot.applyQuaternion(turn).toArray(), turn: turn.toArray(), size: measures, girth };

@@ -11,6 +11,7 @@ import type { ThingStage } from "../things/thingStage.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import { toLocalSpot } from "../world/plan.ts";
 import type { TownSeat } from "../world/seats.ts";
+import type { Gaze } from "../world/viewpoint.ts";
 import { ANSWERED_AFTER, Doorbell, type EmptyFlat, type FoundDeed } from "./doorbell.ts";
 import { type LivingVenue, raiseVenue, type VenueFrame, type Visitor } from "./livingVenue.ts";
 import { isInside, type Premises } from "./premises.ts";
@@ -126,11 +127,15 @@ export class Venues implements Fixture {
     return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): FoundDeed {
+  deedNear(feet: THREE.Vector3, facing: number, gaze: Gaze): FoundDeed {
     const [benches, addresses] = [this.#benches, this.#addresses];
     if (!benches) return null;
-    const deeds = [...addresses.map((address) => address.living?.deedNear(feet, facing) ?? address.knock(feet, benches)), ...this.#empty.map((flat) => flat.deedNear(feet, benches))];
+    const deeds = [...addresses.map((address) => address.living?.deedNear(feet, facing, gaze) ?? address.knock(feet, benches)), ...this.#empty.map((flat) => flat.deedNear(feet, benches))];
     return deeds.find((deed) => deed !== null) ?? null;
+  }
+
+  handiworkNear(feet: THREE.Vector3, facing: number, gaze: Gaze): FoundDeed {
+    return this.#living.map((living) => living.deedNear(feet, facing, gaze, true)).find((deed) => deed !== null) ?? null;
   }
 
   hintInSeat(id: string): ThingHint | null {
@@ -225,6 +230,11 @@ export class Venues implements Fixture {
 export const offerVenueKeys: Offering = ({ self, place, body }) => {
   const label = self.sittingOnId ? place.open.shops.venues.hintInSeat(self.sittingOnId) : null;
   return label && { label, press: body.standUp };
+};
+
+export const offerHandiwork: Offering = ({ self, feet, viewpoint, place: { open: { shops } } }) => {
+  const deed = feet && !self.sittingOnId && shops.venues.handiworkNear(feet, self.angle, viewpoint);
+  return deed ? { label: deed.hint, press: () => deed.press() } : null;
 };
 
 export const offerDeed: Offering = (around) => offerNearest(around, around.place.open.shops.venues);

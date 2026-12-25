@@ -12,6 +12,7 @@ function touches(middle: number, reach: number, cell: number): boolean {
 }
 
 export class ColliderField {
+  readonly #columns = new Map<number, readonly Collider[]>();
   readonly #cells = new Map<number, readonly Collider[]>();
 
   constructor(readonly all: readonly Collider[]) {}
@@ -20,8 +21,14 @@ export class ColliderField {
     const [column, row] = [Math.floor(x / CELL), Math.floor(y / CELL)];
     const key = column * ROWS + row;
     let cell = this.#cells.get(key);
-    if (!cell) this.#cells.set(key, (cell = this.all.filter((collider) => touches(collider.x, collider.reachX, column) && touches(collider.y, collider.reachY, row))));
+    if (!cell) this.#cells.set(key, (cell = this.#standingIn(column).filter((collider) => touches(collider.y, collider.reachY, row))));
     return cell;
+  }
+
+  #standingIn(column: number): readonly Collider[] {
+    let standing = this.#columns.get(column);
+    if (!standing) this.#columns.set(column, (standing = this.all.filter((collider) => touches(collider.x, collider.reachX, column))));
+    return standing;
   }
 
   along(from: MapPoint, to: MapPoint): readonly Collider[] {

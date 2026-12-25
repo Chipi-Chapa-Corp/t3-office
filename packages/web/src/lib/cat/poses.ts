@@ -12,10 +12,11 @@ interface Foot {
   readonly up?: number;
   readonly tuck?: number;
   readonly droop?: number;
+  readonly roll?: number;
 }
 
-const foot = ({ at, lean = 0, turn = 0, out = 0.15, up = 0.25, tuck = 0, droop = 0 }: Foot): readonly number[] => [...at, lean, turn, out, up, tuck, droop];
-const flip = ({ at: [x, y, z], turn = 0, ...rest }: Foot): Foot => ({ ...rest, at: [-x, y, z], turn: -turn });
+const foot = ({ at, lean = 0, turn = 0, out = 0.15, up = 0.25, tuck = 0, droop = 0, roll = 0 }: Foot): readonly number[] => [...at, lean, turn, out, up, tuck, droop, roll];
+const flip = ({ at: [x, y, z], turn = 0, roll = 0, ...rest }: Foot): Foot => ({ ...rest, at: [-x, y, z], turn: -turn, roll: -roll });
 const feet = (leftFore: Foot, rightFore: Foot, leftHind: Foot, rightHind: Foot) => ({ leftFore: foot(leftFore), rightFore: foot(rightFore), leftHind: foot(leftHind), rightHind: foot(rightHind) });
 const both = (fore: Foot, hind: Foot) => feet(fore, flip(fore), hind, flip(hind));
 const tail = (...turns: readonly (readonly [climb: number, heading: number])[]) =>
@@ -81,6 +82,24 @@ export const RESTS = {
     ...tail([-0.56, 1.1], [-0.3, 1.7], [0, 2.3], [0, 2.85], [0, 3.4]),
     face: [1, 0, 0.2],
   },
+  sprawl: {
+    ...STAND,
+    at: [-0.08, 0.0785, -0.1],
+    pelvis: [0, -0.05, 1.563],
+    loin: [0.17, 0.01, 0],
+    chest: [0.2, 0.01, 0],
+    neck: [0.18, 0.01, 0],
+    head: [0.15, -0.02, -0.4],
+    ...feet(
+      { at: [0.15, 0.051, 0.2], lean: 2.1, turn: -0.3, out: -0.2, up: 0.1, roll: 1.75 },
+      { at: [0.175, 0.025, 0.175], lean: 1.7, out: 0, up: 0.1, roll: 1.5 },
+      { at: [0.14, 0.036, -0.28], lean: 0.9, turn: 0.1, out: -0.2, up: 0.2, droop: 1.4, roll: 1.75 },
+      { at: [0.18, 0.024, -0.2], lean: 0.5, turn: -0.1, out: -0.35, up: 0.2, droop: 1.2, roll: 1.5 },
+    ),
+    ...tail([-0.54, 0.25], [-0.33, 0.55], [0, 0.85], [0, 1], [0.1, 0.75]),
+    face: [1, 0, 0.2],
+    girth: [0.95, 1.06, 1],
+  },
   leap: {
     ...STAND,
     at: [0, 0.262, -0.12],
@@ -143,6 +162,7 @@ export const STROKES: Readonly<Record<CatDoing, Omit<Fur, "place">>> = {
   loaf: LOAFING,
   held: LOAFING,
   curl: { back: [[-0.12, 0.151, 0.12], [-0.135, 0.15, 0.045], [-0.09, 0.154, -0.03]], crown: [[0.05, 0.163, 0.16], [0.05, 0.173, 0.135], [0.05, 0.169, 0.102]] },
+  sprawl: { back: [[-0.055, 0.149, 0.045], [-0.07, 0.145, -0.02], [-0.06, 0.15, -0.1]], crown: [[-0.07, 0.169, 0.265], [-0.055, 0.166, 0.245], [-0.045, 0.162, 0.23]] },
 };
 
 export function blendPoses(from: Pose, to: Pose, share: number): Pose {

@@ -5,12 +5,12 @@ import { inQuad, type Placement, type Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { wrapGeometry } from "../../world/testing/kitModels.ts";
 import { BALL, ballAt, rollBall, RUN } from "./ballRun.ts";
-import { BASIN, POST, postAt } from "./ballTrack.ts";
+import { BASIN, POST, postAt } from "./ballPosts.ts";
 import { BRIDGE, climbAlong, ENTRANCE, ESCALATOR_RUN, ESCALATORS, floorsAt, footprintOf, HALL, holesAt, type Level, LEVELS, LIFT, LIFT_BRIDGE, MALL, UNITS, WELL } from "./mallPlan.ts";
 import { placeFronts } from "./mallFronts.ts";
 import { MALL_PROPS } from "./mallProps.ts";
 import { placeBlinds, placeShutters } from "./mallShutters.ts";
-import { edgesOf, railsAt } from "./mallTrim.ts";
+import { edgesOf, railsAt } from "./mallEdges.ts";
 
 const BODY = 0.36;
 const run = rollBall();

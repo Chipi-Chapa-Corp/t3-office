@@ -253,7 +253,7 @@ export class Mesh {
   }
 
   #pushSmoothed(draft: Draft, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number, limit: number, skins: readonly Skin[] | null): void {
-    const { corners, ends, faceCount, pointCount } = draft;
+    const { corners, ends, faceCount, pointCount, dyes } = draft;
     this.#sumSmoothPoints(pointCount, limit);
     for (let point = 0; point < pointCount; point += 1) firstTwin[point] = NONE;
     const base = this.#count;
@@ -266,6 +266,7 @@ export class Mesh {
       const faceCode = skins ? (skins[face]!.code ?? MATTE_CODE) : code;
       for (let i = start; i < end; i += 1) {
         const point = corners[i]!;
+        const cornerColor = dyes ? dyes[point]! : faceColor;
         let nx = isWhole[point] ? whole[point * 3]! : 0;
         let ny = isWhole[point] ? whole[point * 3 + 1]! : 0;
         let nz = isWhole[point] ? whole[point * 3 + 2]! : 0;
@@ -277,7 +278,7 @@ export class Mesh {
           nz += flat[other + 2]!;
         }
         let twin = firstTwin[point]!;
-        while (twin !== NONE && (sums[twin * 3] !== nx || sums[twin * 3 + 1] !== ny || sums[twin * 3 + 2] !== nz || this.#paint[base + twin] !== faceColor || this.#code[base + twin] !== faceCode)) twin = nextTwin[twin]!;
+        while (twin !== NONE && (sums[twin * 3] !== nx || sums[twin * 3 + 1] !== ny || sums[twin * 3 + 2] !== nz || this.#paint[base + twin] !== cornerColor || this.#code[base + twin] !== faceCode)) twin = nextTwin[twin]!;
         if (twin === NONE) {
           twin = this.#count - base;
           sums[twin * 3] = nx;
@@ -285,7 +286,7 @@ export class Mesh {
           sums[twin * 3 + 2] = nz;
           nextTwin[twin] = firstTwin[point]!;
           firstTwin[point] = twin;
-          this.#push(draft, point, sums, twin * 3, world, turn, faceColor, faceCode);
+          this.#push(draft, point, sums, twin * 3, world, turn, cornerColor, faceCode);
         }
         vertexAt[i] = base + twin;
       }

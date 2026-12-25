@@ -52,7 +52,7 @@ it("derives the solid shape of every model from its own geometry (vitest -u rege
   for (const model of MODELS.filter((key) => !NEVER_PLACED_ON_THE_FLOOR.has(key))) {
     shapes[model] = shapesFromTriangles(visibleTriangles(await readModel(model)), null);
   }
-  for (const kind of ["spray_rack", "ride_rack"] as const) {
+  for (const kind of ["spray_rack", "ride_rack", "gong"] as const) {
     shapes[`furniture/${kind}`] = shapesFromTriangles(visibleTriangles(createFurnitureMesh(kind)), null);
   }
   const [[, booth]] = carveOnApproach(["vakhter_booth"]) as [[string, PackedGeometry]];

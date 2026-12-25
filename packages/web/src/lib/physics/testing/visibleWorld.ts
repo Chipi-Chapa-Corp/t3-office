@@ -22,12 +22,15 @@ import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
 import type { Hall } from "../../world/halls.ts";
 import { raiseStairwell } from "../../world/houses/open/stairwell.ts";
+import { isReachedFromYard } from "../../world/houses/yard.ts";
+import { furnishYardPerch } from "../../world/houses/yardPerch.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
+import type { Neighbourhood } from "../../world/neighbourhood.ts";
 import { type Disc, type Placement, type Stance, SHRUBS, toWorldSpot } from "../../world/plan.ts";
 import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import type { PackedSurface } from "../../world/surfaceBuilder.ts";
@@ -47,6 +50,7 @@ export interface VisibleWorld {
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
   readonly floors: Floors;
+  readonly exterior: Neighbourhood;
   readonly isUpstairs: (spot: Foothold) => boolean;
 }
 
@@ -129,10 +133,11 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     standGround("office floor", layOfficeFloor(exterior.office, zones)),
     standGround("city ground", cityGround!),
     standGround("garden ground", gardenGround!),
-    ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls), standGround("quarter ground", ground)]),
+    ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls.flatMap(({ glimpse, ...block }) => (glimpse ? [block, glimpse] : [block]))), standGround("quarter ground", ground)]),
   );
-  const stairwells = exterior.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
-  root.add(...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors)].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
+  const stairwells = open.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
+  const perches = open.houses.list.flatMap(({ building }) => (isReachedFromYard(building) ? furnishYardPerch(building) : []));
+  root.add(...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors), ...perches].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
   root.add(office.root, standWalls("open houses", stairwells), buildSkateparkMesh(layout), fillPond(garden.pond!));
   const fittings = open.shops.all.flatMap((shops) => shops.fittings.flat()).map(({ placement }) => placement);
   root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
@@ -165,9 +170,10 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
       return deepest && deepest.floor !== GROUND_FLOOR ? deepest.y : sampleFloorUnder(world, x, 0, z, 0);
     },
     floors: exterior.floors,
+    exterior,
     isUpstairs: (spot) => {
       const level = exterior.floors.levelOf(spot, 0);
-      return exterior.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
+      return exterior.open.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
     },
   };
 }
@@ -225,7 +231,6 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
   const instance = new THREE.Matrix4();
   const matrix = new THREE.Matrix4();
   const box = new THREE.Box3();
-  const vertex = new THREE.Vector3();
   world.root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || isPassable(object) || isUnseen(object)) return;
     const position = object.geometry.getAttribute("position");
@@ -243,8 +248,12 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
       if (box.max.x < grid.minX || box.max.z < grid.minZ || box.min.x > grid.x(grid.cols - 1) || box.min.z > grid.z(grid.floor.length - 1)) continue;
       if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to + CEILING_SLACK) continue;
       const positions = new Float32Array(position.count * 3);
+      const m = matrix.elements;
       for (let v = 0; v < position.count; v += 1) {
-        vertex.fromBufferAttribute(position, v).applyMatrix4(matrix).toArray(positions, v * 3);
+        const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)];
+        positions[v * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
+        positions[v * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+        positions[v * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
       }
       grid.addTriangles(positions, index, owner);
     }

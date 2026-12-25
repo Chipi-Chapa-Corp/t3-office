@@ -24,6 +24,7 @@ const GROUND_LIFT = 0.03;
 const DOOR_SWING = 1.15;
 const DOOR_RISE = 1.35;
 const INSIDE = 2;
+const UNSEEN = 1e-5;
 const [HELM, SPEED, REVS, WHEELS, DOORS] = [1, 2, 3, 4, 8] as const;
 const CLEAR_PARTS = 2;
 const CLOCKWORK_PARTS = [PARTS.key, PARTS.cover] as const;
@@ -40,6 +41,7 @@ interface Shown {
   detail: Detail | null;
   lights: number;
   whole: number;
+  stance: readonly number[];
 }
 
 const local = new THREE.Matrix4();
@@ -107,7 +109,7 @@ export class MotorStage {
       const first = parts;
       const count = DOORS + model.doors.length + (model.clockwork ? CLOCKWORK_PARTS.length : 0);
       parts += count;
-      return { first, count, inTheWay: new InTheWay(), detail: null, lights: -1, whole: -1 };
+      return { first, count, inTheWay: new InTheWay(), detail: null, lights: -1, whole: -1, stance: [] };
     });
     this.#arm = parts;
     this.#solid = new KitBatch(
@@ -140,18 +142,22 @@ export class MotorStage {
     const { first } = shown;
     const away = Math.hypot(pose.x - eye.x, pose.y - eye.y, pose.z - eye.z);
     const detail = away < DETAIL_REACH + (shown.detail === "near" ? DETAIL_SLACK : 0) ? "near" : "far";
+    const before = shown.detail;
     this.#setDetail(shown, i, motor, motor.spring?.cover === 1 ? "covered" : detail, away < INSIDE);
-    if (motor.spring) this.#drawClockwork(motor, motor.spring, first + DOORS + model.doors.length);
     const lights = blinking(lamps, now);
     const whole = shown.inTheWay.step(this.#kit!.modelOf(home.model), body, eye, isOwn, dt);
     if (shown.lights !== lights || shown.whole !== whole) solid.signal(first, home.paint, whole + lights);
     if (shown.lights !== lights) clear.signal(i * CLEAR_PARTS + 1, 0xffffff, lights);
     if (shown.whole !== whole) {
       clear.signal(i * CLEAR_PARTS, 0xffffff, whole);
-      for (let part = 1; part < shown.count; part += 1) solid.signal(first + part, part >= WHEELS && part < DOORS + model.doors.length ? home.paint : 0xffffff, whole);
+      for (let part = 1; part < shown.count; part += 1) solid.signal(first + part, part < DOORS + model.doors.length ? home.paint : 0xffffff, whole);
     }
     shown.lights = lights;
     shown.whole = whole;
+    const stance = stanceOf(motor);
+    if (before === shown.detail && stance.every((part, k) => Math.abs(part - shown.stance[k]!) < UNSEEN)) return;
+    shown.stance = stance;
+    if (motor.spring) this.#drawClockwork(motor, motor.spring, first + DOORS + model.doors.length);
     solid.pose(first, body);
     const { spread } = GROUND_SIZE;
     size.set((handling.halfWidth + spread) / (GROUND_SIZE.halfWidth + spread), 1, (handling.halfLength + spread) / (GROUND_SIZE.length / 2 + spread));
@@ -195,6 +201,10 @@ export class MotorStage {
     this.#solid!.reshape(shown.first, isNear ? home.model : home.model + PARTS.far);
     for (let part = 1; part < DOORS + doors.length; part += 1) this.#solid!.setVisible(shown.first + part, isNear);
   }
+}
+
+function stanceOf({ body, ground, steer, travelled, gain, speed, doors, spring }: Motor): readonly number[] {
+  return [...ground.elements, ...body.elements, steer, travelled, gain, speed, ...doors, ...(spring ? [spring.coiled, spring.cover!, Number(spring.hasKey)] : [])];
 }
 
 function blinking(lamps: number, now: number): number {

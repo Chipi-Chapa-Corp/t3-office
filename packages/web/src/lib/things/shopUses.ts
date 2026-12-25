@@ -1,5 +1,6 @@
 import type { Vec } from "../world/sculptor.ts";
 import * as heard from "./shopSounds.ts";
+import { TOY_TRAIN } from "./toyTrain.ts";
 import type { Moment, Motion, MovingPart, Use, UseState } from "./uses.ts";
 
 const TAU = Math.PI * 2;
@@ -8,12 +9,11 @@ const WHEEL = { turns: 6, lasts: 6.5 } as const;
 const REAR_WHEEL = { turns: 8, lasts: 6 } as const;
 const PEDALS = { turns: 3, lasts: 2.2 } as const;
 const DRAWER = { out: 0.17, stays: 2.55, shuts: 0.2 } as const;
-const GRAMOPHONE = { turns: 8, lasts: 6.8 } as const;
-const TRAIN = { laps: 3, lasts: 9 } as const;
 const METRONOME = { beat: 0.5, swing: 0.48, starts: 0.6 } as const;
 const PENDULUM = 0.085;
 const ROPE = { hangs: 1.42, lasts: 2.4, hooks: 0.4 } as const;
-const KEYS = { count: 6, apart: 0.09, lasts: 2.6 } as const;
+const KEYS = { first: 13, count: 6, apart: 0.09, lasts: 2.6 } as const;
+const RECEIVER = { lasts: 0.55, lies: [-0.24, -0.08, 0.08], lifted: 0.09, askew: 0.55, straight: -0.12 } as const;
 const SMALL_DRAWERS = [0.7, 0.46, 0.2].flatMap((up) => [-0.41, 0, 0.41].map((across) => [across, up] as const));
 const POPS = [[-0.17, 0.2], [0.02, 0], [0.18, 0.38]] as const;
 
@@ -29,7 +29,14 @@ const trembling = (seconds: number, lasts: number, pace: number, wide: number): 
 
 const tickWheel = heard.clicksAt(momentsOf(WHEEL.lasts), 3400);
 const pedal = heard.chainOf(momentsOf(REAR_WHEEL.lasts), REAR_WHEEL.lasts - 0.3);
-const whistleAndRun = heard.trainOf(TRAIN.laps);
+
+function receiver({ state, seconds }: Moment): Motion {
+  const { lasts, lies, lifted, askew, straight } = RECEIVER;
+  const share = ease(seconds / lasts);
+  const away = state ? 1 - share : share;
+  const [across, up, out] = lies;
+  return { shift: [across * away, up * away + Math.sin(share * Math.PI) * lifted, out * away], turn: [0, straight + (askew - straight) * away, 0] };
+}
 
 const till = (across: number, front: number): Use => ({
   title: "Till",
@@ -85,6 +92,25 @@ const hangingRope = ({ state, seconds }: Moment): Motion => {
 
 export const SHOP_USES = {
   till_counter: [till(0.45, 0.13)],
+  gift_counter: [till(0.45, 0.13)],
+  reception_desk: [
+    {
+      title: "Telephone",
+      centre: [0.3, 1.08, -0.06],
+      size: [0.46, 0.2, 0.3],
+      states: [{ action: "Put the receiver back" }, { action: "Pick it up" }],
+      sound: (sounds, state) => sounds.play(state ? heard.HANG_UP : heard.ENGAGED),
+      moves: { lasts: RECEIVER.lasts, parts: [{ asset: "reception_desk#receiver", at: [0.4, 1.108, -0.1], pose: receiver }] },
+    },
+    {
+      title: "Bell",
+      centre: [-0.02, 1.03, 0.17],
+      size: [0.12, 0.12, 0.12],
+      states: again({ action: "Ring for service" }),
+      sound: (sounds) => sounds.play(heard.FOR_SERVICE),
+      moves: { lasts: 0.5, parts: [{ asset: "reception_desk#bell", at: [-0.02, 0.99, 0.17], pose: ({ seconds }) => ({ turn: [trembling(seconds, 0.5, 70, 0.05), 0, 0] }) }] },
+    },
+  ],
   wheel_wall: [wheel(-0.32), wheel(0.32)],
   repair_stand: [{
     title: "Bicycle on the stand",
@@ -100,14 +126,6 @@ export const SHOP_USES = {
         { asset: "repair_stand#pedals", at: [-0.06, 0.87, 0], pose: spinning(PEDALS) },
       ],
     },
-  }],
-  window_records: [{
-    title: "Gramophone",
-    centre: [0, 0.98, 0],
-    size: [0.44, 0.5, 0.44],
-    states: again({ action: "Drop the needle" }),
-    sound: (sounds) => sounds.play(heard.GRAMOPHONE),
-    moves: { lasts: GRAMOPHONE.lasts, parts: [{ asset: "window_records#disc", at: [0, 0.86, 0], pose: ({ seconds }) => ({ turn: [0, -TAU * GRAMOPHONE.turns * ease(seconds / GRAMOPHONE.lasts), 0] }) }] },
   }],
   guitar_bench: [{
     title: "Tuning fork",
@@ -160,14 +178,7 @@ export const SHOP_USES = {
     },
     beat: { every: 1, sound: (sounds, count) => sounds.play(heard.PENDULUM[count % 2]!) },
   }],
-  window_train: [{
-    title: "Train",
-    centre: [0, 0.74, 0],
-    size: [1, 0.3, 1],
-    states: again({ action: "Send it round" }),
-    sound: (sounds) => sounds.play(whistleAndRun),
-    moves: { lasts: TRAIN.lasts, parts: [{ asset: "window_train#train", at: [0, 0.65, 0], pose: ({ seconds }) => ({ turn: [0, TAU * TRAIN.laps * ease((seconds - 0.9) / (TRAIN.lasts - 0.9)), 0] }) }] },
-  }],
+  window_train: [TOY_TRAIN],
   rope: [{
     title: "Velvet rope",
     centre: [-0.3, 0.74, 0],
@@ -204,7 +215,7 @@ export const SHOP_USES = {
     moves: {
       lasts: KEYS.lasts,
       parts: Array.from({ length: KEYS.count }, (_, i) => ({
-        asset: "key_wall#key",
+        asset: `key_wall#key${KEYS.first + i}`,
         at: [((i + 0.5) / KEYS.count - 0.5) * 1.2, 1.635, -0.045],
         pose: ({ seconds }) => ({ turn: [0, 0, trembling(Math.max(0, seconds - i * KEYS.apart), KEYS.lasts - i * KEYS.apart, 12, 0.7)] }),
       })),

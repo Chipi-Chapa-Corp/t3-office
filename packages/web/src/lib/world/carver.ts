@@ -7,6 +7,7 @@ import type { GoodKind } from "../things/goodKinds.ts";
 import { measureGood } from "./goodShape.ts";
 import { MATTE_CODE, type PackedGeometry, STILL_LEAF } from "./kitFormat.ts";
 import { advanceOf, STROKES, widthOfText } from "./lettering.ts";
+import { type Axis, longestSide, type Material, materialCode, turnedAxis } from "./materials.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
 import { blend, GLOW_CODE, PAINT_CODE, type Vec } from "./sculptor.ts";
@@ -27,6 +28,7 @@ const FACETED = 6;
 const ARRIS = { share: 0.1, most: 0.005 } as const;
 const CORNER_STEPS = [0.009, 0.022, 0.06] as const;
 const SCATTER = 7919;
+const SHARPEST = 0.5;
 const PILLOW_ROWS = 8;
 export const PINCH = 0.07;
 
@@ -39,6 +41,12 @@ export function inDetail<Carved>(carve: () => Carved): Carved {
   } finally {
     isDetailed = false;
   }
+}
+
+function headingOf(from: Vec, to: Vec): readonly [ahead: number, up: number] {
+  const [ahead, up] = [to[0] - from[0], to[2] - from[2]];
+  const length = Math.hypot(ahead, up);
+  return [ahead / length, up / length];
 }
 
 const draft = new Draft();
@@ -59,6 +67,13 @@ export interface Finish {
   readonly smooth?: number;
   readonly turn?: Vec;
   readonly code?: number;
+  readonly of?: Material;
+  readonly grain?: Axis;
+}
+
+export interface Patch {
+  readonly corners: readonly number[];
+  readonly skin: Skin;
 }
 
 interface Noted {
@@ -234,7 +249,7 @@ export class Carver {
     if (!isBelowPole && !finish.isOpen) draft.fan(below, sides, false);
     this.#isLackingSole = false;
     draft.faceOutward();
-    this.#emit(place(at, finish.turn, finish.stretch), color, finish);
+    this.#emit(place(at, finish.turn, finish.stretch), color, { grain: "z", ...finish });
   }
 
   plate(outline: readonly (readonly [number, number])[], height: number, at: Vec, color: number, bevel = 0, finish: Finish = {}): void {
@@ -422,10 +437,12 @@ export class Carver {
 
   ribbon(path: readonly Vec[], half: number, color: number, finish: Finish = {}): void {
     draft.clear();
-    path.forEach(([x, y, z], i) => {
-      const [last, next] = [path[Math.max(0, i - 1)]!, path[Math.min(path.length - 1, i + 1)]!];
-      const [ahead, up] = [next[0] - last[0], next[2] - last[2]];
-      const reach = half / Math.hypot(ahead, up);
+    path.forEach((point, i) => {
+      const [x, y, z] = point;
+      const came = i > 0 ? headingOf(path[i - 1]!, point) : headingOf(point, path[1]!);
+      const goes = i < path.length - 1 ? headingOf(point, path[i + 1]!) : came;
+      const [ahead, up] = [came[0] + goes[0], came[1] + goes[1]];
+      const reach = (2 * half) / Math.max(SHARPEST, ahead * ahead + up * up);
       draft.point(x + up * reach, y, z - ahead * reach);
       draft.point(x - up * reach, y, z + ahead * reach);
       if (i > 0) draft.quad(i * 2 - 2, i * 2, i * 2 + 1, i * 2 - 1);
@@ -435,17 +452,27 @@ export class Carver {
 
   sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
     const across = rows[0]!.length;
-    const skins: Skin[] = [];
+    const patches = rows.slice(1).flatMap((_, row) =>
+      Array.from({ length: across - 1 }, (__, column): Patch[] => {
+        const skin = skinOf(row, column);
+        const low = row * across + column;
+        return skin ? [{ corners: [low, low + 1, low + across + 1, low + across], skin }] : [];
+      }).flat(),
+    );
+    this.patchwork(rows.flat(), patches, inside, smooth);
+  }
+
+  patchwork(points: readonly Vec[], patches: readonly Patch[], inside: Vec | null, smooth = CREASE, dyes: readonly number[] | null = null): void {
     draft.clear();
-    for (const row of rows) for (const [x, y, z] of row) draft.point(x, y, z);
-    for (let row = 1; row < rows.length; row += 1) {
-      for (let column = 1; column < across; column += 1) {
-        const skin = skinOf(row - 1, column - 1);
-        if (!skin) continue;
-        const [low, high] = [(row - 1) * across + column, row * across + column];
-        draft.quad(low - 1, low, high, high - 1);
-        skins.push(skin);
-      }
+    draft.dyes = dyes;
+    for (const [x, y, z] of points) draft.point(x, y, z);
+    const skins: Skin[] = [];
+    for (const { corners, skin } of patches) {
+      const ring = corners.filter((corner, i) => !draft.isSamePoint(corner, corners.at(i - 1)!));
+      if (ring.length < 3) continue;
+      for (const corner of ring) draft.corner(corner);
+      draft.close();
+      skins.push(skin);
     }
     if (inside) draft.faceOutward(inside);
     this.#emit(IN_PLACE, 0, {}, smooth, skins);
@@ -485,11 +512,12 @@ export class Carver {
 
   #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
     world.multiplyMatrices(this.#stack.at(-1)!, matrix);
+    const material = finish.of ? materialCode(finish.of, turnedAxis(finish.grain ?? longestSide(draft.points, draft.pointCount), world)) : null;
     const half = this.#isMirrored ? draft.halve(world.elements, skins) : "whole";
     if (half === "right") return;
     facing.getNormalMatrix(world);
     const mesh = half === "whole" ? this.#mesh : (this.#half ??= new Mesh());
-    mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
+    mesh.add(draft, matrix, world, facing, color, finish.foot, material ?? this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
   standAs(solids: readonly SolidShape[]): this {

@@ -18,7 +18,7 @@ interface Leg {
   readonly turn: number;
 }
 
-const { radius, piece } = SHELF;
+const { piece } = SHELF;
 
 function legsOf(corners: readonly Corner[]): Leg[] {
   return corners.map((from, i) => {
@@ -38,12 +38,14 @@ export class Railway {
   constructor(
     corners: readonly Corner[],
     readonly height: number,
+    readonly radius: number = SHELF.radius,
   ) {
     this.#legs = legsOf(corners);
     this.length = this.#legs.reduce((sum, { length }) => sum + length - radius * 2 + radius * (Math.PI / 2), 0);
   }
 
   lay(openings: readonly (Doorway | Window)[], partitions: readonly Quad[]): Piece[] {
+    const { radius } = this;
     const pieces: Piece[] = [];
     const isOver = (x: number, z: number) => openings.some((window) => Math.hypot(window.x - x, window.z - z) < window.w / 2 + 0.2);
     this.#legs.forEach(({ from, heading, length, turn }, i) => {
@@ -71,6 +73,7 @@ export class Railway {
   }
 
   at(travelled: number): { readonly x: number; readonly z: number; readonly turn: number } {
+    const { radius } = this;
     let left = ((travelled % this.length) + this.length) % this.length;
     for (const [i, { from, heading, length, turn }] of this.#legs.entries()) {
       const next = this.#legs[(i + 1) % this.#legs.length]!;

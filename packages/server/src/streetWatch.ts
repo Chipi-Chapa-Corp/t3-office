@@ -7,6 +7,7 @@ const FRESH_MS = 2_000;
 export interface StreetWatchers {
   readonly ask: (socketId: string) => void;
   readonly tell: (socketId: string, report: StreetReport) => void;
+  readonly isAloneWorthAsking: () => boolean;
 }
 
 export class StreetWatch {
@@ -34,12 +35,17 @@ export class StreetWatch {
     if (this.#asked === socketId) this.#ask();
   }
 
-  hear(socketId: string, report: StreetReport): void {
-    if (socketId !== this.#asked || Math.abs(Date.now() - report.time * 1000) > FRESH_MS) return;
+  wake(): void {
+    if (this.#asked === null) this.#ask();
+  }
+
+  hear(socketId: string, report: StreetReport): boolean {
+    if (socketId !== this.#asked || Math.abs(Date.now() - report.time * 1000) > FRESH_MS) return false;
     this.#silent = 0;
     this.#latest = report;
     for (const other of this.#present) if (other !== socketId) this.#watchers.tell(other, report);
     this.#askIn(ASKS_EVERY_MS);
+    return true;
   }
 
   stop(): void {
@@ -56,7 +62,7 @@ export class StreetWatch {
     clearTimeout(this.#timer);
     this.#asked = null;
     const longest = this.#present[0];
-    if (longest === undefined || this.#present.length < 2) return;
+    if (longest === undefined || (this.#present.length === 1 && !this.#watchers.isAloneWorthAsking())) return;
     this.#asked = longest;
     this.#watchers.ask(longest);
     this.#timer = setTimeout(() => this.#passOver(longest), ANSWERS_WITHIN_MS);

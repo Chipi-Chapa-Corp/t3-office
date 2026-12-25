@@ -19,7 +19,7 @@ import type { Hall } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
-import { boundsOf, inQuad, type Quad } from "./plan.ts";
+import { boundsOf, inQuad, type Quad, type Room } from "./plan.ts";
 import { orderQuarter } from "./quarters/orderQuarter.ts";
 import { Quarter, type StandingQuarter } from "./quarters/quarter.ts";
 import { collideProps, openColliders } from "./solids.ts";
@@ -69,11 +69,11 @@ export class Neighbourhood extends Place<Shops> {
     this.office = new OfficePlan(layout);
     this.garden = garden;
     this.parked = openColliders(solids.parked);
-    this.town = new Ward({ buildings: city.buildings, placements: [...city.placements, ...garden.placements], things: [...city.things, ...garden.things], solids, pond: garden.pond, indoors: furnishCellar(city.cellar) }, this.shops);
+    this.town = new Ward({ buildings: city.buildings, placements: [...city.placements, ...garden.placements], things: [...city.things, ...garden.things], solids, pond: garden.pond, indoors: furnishCellar(city.cellar) }, this.shops, this.houses);
     this.#open = new Wards([this.town]);
     this.quarters = city.quarters.map(({ name, ground: quad }) => new Quarter(name, quad, { draw: () => drawQuarter(name, layout, footprint), survey: this.survey }));
     this.balloon = new Balloon(garden.mooring);
-    this.carriers = [this.flow.trams, this.balloon];
+    this.carriers = [this.flow.trams, this.flow.cabs, this.balloon];
     this.life = new ParkLife(garden);
     this.fireflies = new Fireflies(city.garden, garden.shaggy, GROUND_Y);
     this.cellarDoor = new CellarDoor(city.cellar);
@@ -155,15 +155,19 @@ export class Neighbourhood extends Place<Shops> {
     return this.#open.shops.premisesAt(x, z, y);
   }
 
-  coverAt(x: number, z: number, y: number): Quad | null {
-    const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.#open.shops.coverAt(x, z, y) ?? this.houses.coverAt(x, z, y));
+  protected override homeAt(x: number, z: number, y: number): Room | null {
+    return this.#open.houses.roomAt(x, z, y);
   }
 
-  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
+  coverAt(x: number, z: number, y: number): Quad | null {
+    const { cellar } = this.plan;
+    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.#open.shops.coverAt(x, z, y) ?? this.#open.houses.coverAt(x, z, y));
+  }
+
+  lampsNear(x: number, z: number, y: number, daylight: number): readonly Lamp[] {
     const { shops } = this.#open;
     const beyondShops = shops.premisesAt(x, z, y) ? null : shops.venues.livingAt({ x, y, z });
-    return isInCellar(this.plan.cellar, x, z, y) ? this.cellarParty.lamps : [...shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y), ...(beyondShops?.lamps ?? [])];
+    return isInCellar(this.plan.cellar, x, z, y) ? this.cellarParty.lamps : [...shops.lampsNear(x, z, daylight), ...this.#open.houses.lampsNear(x, z, y, daylight), ...(beyondShops?.lamps ?? [])];
   }
 
   rainCoverAt({ x, y, z }: THREE.Vector3): Cover {

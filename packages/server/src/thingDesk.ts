@@ -37,11 +37,14 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "count_thing",
   "make_thing",
   "share_thing",
+  "give_thing",
   "signal_thing",
 ]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_mop"]);
 const RIDDEN: ReadonlySet<string> = new Set([...RIDES, "bicycle"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "mop_bucket"]);
+
+const hasFullArms = ({ carriedFurnitureKind, carriedAgentZoneId }: AvatarState): boolean => carriedFurnitureKind !== null || carriedAgentZoneId !== null;
 
 interface Loan {
   readonly kind: string;
@@ -204,17 +207,25 @@ export class ThingDesk {
       return things.heldBy(avatarId)?.id === print.id ? things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId) : null;
     }
     const actor = this.#office.getAvatar(avatarId);
+    if (request.type === "give_thing") return this.#handOver(request, actor);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
     if (request.type === "kick_thing") return things.kick(request);
     if (request.type === "count_thing") return things.count(request);
     if (request.type === "make_thing") return things.make(request, avatarId);
     const place = things.get(request.id)?.place;
     if (place?.type === "held" && !this.#office.getAvatar(place.by)) things.release(request.id);
-    const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
-    if (isBusy) return null;
+    if (hasFullArms(actor)) return null;
     const taken = request.type === "share_thing" ? things.share(request, avatarId) : things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
+  }
+
+  #handOver({ id, to }: Extract<ThingRequest, { type: "give_thing" }>, giver: AvatarState | null): ThingState | null {
+    const friend = this.#office.getAvatar(to);
+    if (!giver || !friend || hasFullArms(friend) || Math.hypot(giver.x - friend.x, giver.y - friend.y) * WORLD_SCALE > THING_REACH) return null;
+    const given = this.#registryOf(id).give(id, giver.id, to);
+    if (given) this.#emptyHands(friend);
+    return given;
   }
 
   #emptyHands(actor: AvatarState): void {

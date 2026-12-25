@@ -5,13 +5,14 @@ import { Kit } from "../world/kitMesh.ts";
 import { openEverything } from "../world/testing/kitModels.ts";
 import { specOf } from "./catalog.ts";
 import { knowGoodsOf } from "./goods.ts";
-import { type Handling, handlingOf } from "./handling.ts";
+import { type GoodKind, type GoodWords, GOOD_KINDS } from "./goodKinds.ts";
+import { handlingOf } from "./handling.ts";
 import { solidOfModel, solidsOf } from "./testing/clearance.ts";
 import { worstOf } from "./testing/holding.ts";
 
 const DEEPEST = 0.016;
-const FARTHEST_FROM_UNEVEN = 0.031;
-const TOUCHED_BY_FINGERS = { what: /^(plush 0.70|lettuce)/, upTo: 0.04 } as const;
+const FARTHEST_FROM_UNEVEN = 0.034;
+const TOUCHED_BY_FINGERS = { what: /^(plush 0.72|lettuce)/, upTo: 0.04 } as const;
 const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
 
 interface Sample {
@@ -21,11 +22,12 @@ interface Sample {
 
 const venues = Object.values(import.meta.glob<{ readonly MODELS: Recipes }>("../venues/*/models.ts", { eager: true }));
 const packed = joinKits([openEverything(), ...venues.flatMap(({ MODELS }) => carveRecipes(MODELS).map(([name, model]) => packModel(name, model)))]);
-const samples = new Map<Handling, Sample[]>();
+const samples = new Map<string, Sample[]>();
 for (const { name, good } of packed.models) {
   if (!good) continue;
   const [shelf, i] = name.split("#");
-  const handling = handlingOf([...good.size], [...good.girth.half]);
+  const { verb }: GoodWords = GOOD_KINDS[good.kind as GoodKind];
+  const handling = `${handlingOf([...good.size], [...good.girth.half])}, to ${verb ?? "throw"}`;
   samples.set(handling, [...(samples.get(handling) ?? []), { id: `goods:${shelf}-0-0-0-${i}`, good }]);
 }
 

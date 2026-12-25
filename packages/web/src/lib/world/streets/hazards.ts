@@ -29,6 +29,13 @@ export interface Hazard {
   readonly yaw: number;
 }
 
+export interface Meeting {
+  readonly hazard: Hazard;
+  readonly isPassable: boolean;
+  readonly inTheWay: Lead | null;
+  readonly lead: Lead | null;
+}
+
 export interface Span {
   readonly crossing: number;
   readonly from: number;
@@ -51,10 +58,8 @@ function seesAhead(speed: number): number {
   return Math.max(LOOK_AHEAD, (speed * speed) / (2 * UNHURRIED_BRAKING));
 }
 
-export function findHazard({ route, at, build, speed }: Mover, hazard: Hazard, isSqueezing = false): Lead | null {
-  const { x, z } = route.path.pointAt(at);
+function findHazard({ route, at, build, speed }: Mover, hazard: Hazard, isSqueezing: boolean): Lead | null {
   const furthest = seesAhead(speed);
-  if ((hazard.x - x) ** 2 + (hazard.z - z) ** 2 > (furthest + build.length) ** 2) return null;
   const nose = at + build.length / 2;
   const reach = build.halfWidth + (isSqueezing ? SHOULDERS - (build.hugsKerb ? STEERS_ROUND : 0) : hazard.radius + (hazard.isOnRoad ? SIDE_MARGIN : build.swing));
   for (let ahead = nose - build.halfWidth, apart = 0; ahead < nose + furthest; ahead += Math.max(LOOK_STEP, apart - reach)) {
@@ -67,8 +72,15 @@ export function findHazard({ route, at, build, speed }: Mover, hazard: Hazard, i
   return null;
 }
 
-export function findHazards(mover: Mover, hazards: readonly Hazard[], asked: ReadonlySet<Hazard>): Lead[] {
-  return hazards.flatMap((hazard) => findHazard(mover, hazard, asked.has(hazard) || (mover.build.hugsKerb && !hazard.isOnRoad)) ?? []);
+export function meetHazards(mover: Mover, hazards: readonly Hazard[], asked: ReadonlySet<Hazard>): Meeting[] {
+  const { x, z } = mover.route.path.pointAt(mover.at);
+  const reach = seesAhead(mover.speed) + mover.build.length;
+  return hazards.flatMap((hazard): Meeting[] => {
+    if ((hazard.x - x) ** 2 + (hazard.z - z) ** 2 > reach ** 2) return [];
+    const isPassable = asked.has(hazard) || (mover.build.hugsKerb && !hazard.isOnRoad);
+    const inTheWay = findHazard(mover, hazard, false);
+    return [{ hazard, isPassable, inTheWay, lead: isPassable ? findHazard(mover, hazard, true) : inTheWay }];
+  });
 }
 
 export class Askings {

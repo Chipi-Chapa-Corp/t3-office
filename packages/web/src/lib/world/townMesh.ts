@@ -10,6 +10,7 @@ import { onRelease } from "../releases.ts";
 import { type Fixture, kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
 import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
+import { DRY, soakBy } from "./wetness.ts";
 import { patternUniforms } from "./patterns/patternTextures.ts";
 import { WAVE_GLSL, WIND_GLSL, windUniforms } from "./wind.ts";
 import { WINDOW_VERTEX_GLSL } from "./windows.ts";
@@ -92,9 +93,9 @@ if (isCloth || kind == ${FACADE.awning}) {
   float nearness = smoothstep(${MIDWAY_REACH}.0, ${MIDWAY_REACH - 14}.0, distance(pot, cameraPosition));
   vec2 drift = vec2(0.82, 0.57) * age;
   float gust = gustAt(pot.xz + drift * 3.0);
-  vSpot.y += age * (3.4 - 1.3 * gust);
-  vSpot.xz += drift * sqrt(age) * (0.5 + 2.8 * gust);
-  float puff = fire * nearness * mix(0.34, 1.15, sqrt(age)) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.6, 1.0, age));
+  vSpot.y += age * (3.4 - 1.3 * gust) * vPlan.x;
+  vSpot.xz += drift * sqrt(age) * (0.5 + 2.8 * gust) * vPlan.x;
+  float puff = fire * nearness * vPlan.x * mix(0.34, 1.15, sqrt(age)) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.6, 1.0, age));
   vec2 aside = (corner - 0.5) * puff;
   vSpot = puff == 0.0 ? modelMatrix[3].xyz : vSpot + vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * aside.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * aside.y;
   vWall = vec4(corner, age, fract(seed * 7.0 + vPlan.z));
@@ -102,21 +103,29 @@ if (isCloth || kind == ${FACADE.awning}) {
 if (isCloth || isSmoke || kind == ${FACADE.awning}) transformed = (vSpot - modelMatrix[3].xyz) / modelMatrix[0][0];
 `;
 
-export const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
 const signs = { value: null as THREE.Texture | null };
 onRelease(() => (signs.value = null));
-facadeMaterial.customProgramCacheKey = () => "world-facade";
-facadeMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, patternUniforms, householdUniforms, { uSigns: signs });
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
-    .replace("#include <begin_vertex>", VERTEX_BODY);
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
-    .replace("#include <color_fragment>", FACADE_COLOR)
-    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;\nstyleLit += warmth;")
-    .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb += beam * smoothstep(fogNear, fogFar, vFogDepth);");
-};
+
+export type FacadeSetting = "outdoors" | "indoors";
+
+function createFacadeMaterial(setting: FacadeSetting): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
+  material.customProgramCacheKey = () => "world-facade";
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, patternUniforms, householdUniforms, { uSigns: signs, uWet: setting === "outdoors" ? kitUniforms.uWet : DRY });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
+      .replace("#include <begin_vertex>", VERTEX_BODY);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
+      .replace("#include <color_fragment>", FACADE_COLOR)
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += glow;\nstyleLit += warmth;${soakBy(`float(kind < ${FACADE.inside})`, "vec2(0.0)", "0.0")}`)
+      .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb += beam * smoothstep(fogNear, fogFar, vFogDepth);");
+  };
+  return material;
+}
+
+export const facadeMaterials: Readonly<Record<FacadeSetting, THREE.Material>> = { outdoors: createFacadeMaterial("outdoors"), indoors: createFacadeMaterial("indoors") };
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 
 
@@ -130,12 +139,12 @@ function wrap({ position, normal, index, center, radius }: PackedOutline): THREE
   return geometry.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
-function wrapFacades({ wall, style, plan, index, shown, ...outline }: PackedMasonry): THREE.Mesh {
+function wrapFacades({ wall, style, plan, index, shown, ...outline }: PackedMasonry, setting: FacadeSetting): THREE.Mesh {
   const geometry = wrap({ ...outline, index });
   geometry.setAttribute("wall", new THREE.BufferAttribute(wall, 4));
   geometry.setAttribute("style", new THREE.BufferAttribute(style, 4));
   geometry.setAttribute("plan", new THREE.BufferAttribute(plan, 4));
-  const mesh = new THREE.Mesh(geometry, facadeMaterial);
+  const mesh = new THREE.Mesh(geometry, facadeMaterials[setting]);
   mesh.receiveShadow = true;
   const { center, radius } = geometry.boundingSphere!;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
@@ -145,10 +154,10 @@ function wrapFacades({ wall, style, plan, index, shown, ...outline }: PackedMaso
   return mesh;
 }
 
-function wrapBlock({ x, z, stone, glass, shade }: RaisedBlock): THREE.Mesh[] {
+function wrapBlock({ x, z, stone, glass, shade }: RaisedBlock, setting: FacadeSetting): THREE.Mesh[] {
   const caster = new THREE.Mesh(wrap(shade), casterMaterial);
   caster.castShadow = true;
-  const parts = [wrapFacades(stone), caster, new THREE.Mesh(wrap(glass), shopGlass)].filter(({ geometry }) => geometry.index!.count > 0);
+  const parts = [wrapFacades(stone, setting), caster, new THREE.Mesh(wrap(glass), shopGlass)].filter(({ geometry }) => geometry.index!.count > 0);
   for (const part of parts) {
     part.position.set(x, 0, z);
     part.scale.setScalar(MASONRY_UNIT);
@@ -157,9 +166,9 @@ function wrapBlock({ x, z, stone, glass, shade }: RaisedBlock): THREE.Mesh[] {
   return parts;
 }
 
-export function wrapTown(blocks: readonly RaisedBlock[]): Fixture {
+export function wrapTown(blocks: readonly RaisedBlock[], setting: FacadeSetting = "outdoors"): Fixture {
   signs.value ??= paintSigns();
-  const parts = blocks.flatMap(wrapBlock);
+  const parts = blocks.flatMap((block) => wrapBlock(block, setting));
   const root = new THREE.Group();
   if (parts.length > 0) root.add(...parts);
   return {

@@ -1,6 +1,8 @@
-import { designPlot, type Trade } from "../houseRow.ts";
+import { designPlot, LARGE_HOUSES, OPEN_HOUSES, plotOf, type Trade } from "../houseRow.ts";
+import { isAtLouvre } from "../houses/steam.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
-import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
+import { type Address, type Footing, type HallKind, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
+import { quarterStops } from "../roads.ts";
 import { isInShopsWay } from "../shopPlan.ts";
 import { nearestOn, pointOn } from "../streets/path.ts";
 import { spotOnLane } from "../streets/streets.ts";
@@ -19,14 +21,15 @@ export interface QuarterPlot extends Footing {
   readonly floors: number;
   readonly style: HouseStyle;
   readonly trade: Trade | null;
+  readonly address?: Address;
+  readonly hall?: HallKind;
 }
 
 const PLOTS: readonly QuarterPlot[] = [
   { name: "Shoes", x: -10.1, z: 52, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "terrace", trade: null },
   { name: "Coffee roaster", x: -10.1, z: 60.42, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "canal", trade: "CAFÉ" },
   { name: "Spices", x: -10.1, z: 68.84, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "painted", trade: "DELI" },
-  { name: "Boutique", x: -10.1, z: 77.26, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "deco", trade: null },
-  { name: "Market hall", x: -10.1, z: 113, rotY: EAST, w: 24, d: 34, floors: 3, style: "loft", trade: null },
+  { name: "Market hall", x: -10.1, z: 113, rotY: EAST, w: 24, d: 34, floors: 2, style: "loft", trade: null, hall: "market_hall" },
   { name: "Bistro", x: -10.14, z: 129.6, rotY: 1.56, w: 8.4, d: 12, floors: 3, style: "terrace", trade: "PIZZA" },
   { name: "Hairdresser", x: -11.51, z: 140.67, rotY: 1.32, w: 8.4, d: 12, floors: 3, style: "painted", trade: "BARBER" },
   { name: "Optician", x: -16.37, z: 151.76, rotY: 1, w: 8.4, d: 12, floors: 3, style: "deco", trade: null },
@@ -34,11 +37,11 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Sushi bar", x: -34.63, z: 171.71, rotY: 0.81, w: 11, d: 14, floors: 3, style: "canal", trade: "RAMEN" },
   { name: "Restaurant", x: -41.86, z: 181.22, rotY: 1.01, w: 13, d: 13, floors: 4, style: "boulevard", trade: "PIZZA" },
   { name: "Supermarket", x: 7.5, z: 63, rotY: WEST, w: 30, d: 22, floors: 2, style: "loft", trade: null },
-  { name: "Bowling", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
-  { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null },
+  { name: "Workshops", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
+  { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: "THE LANTERN" },
   { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null },
   { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 4, style: "boulevard", trade: null },
-  { name: "Library", x: 17.4, z: 188, rotY: NORTH, w: 16, d: 16, floors: 3, style: "terrace", trade: "BOOKS" },
+  { name: "Bookshop", x: 17.4, z: 188, rotY: NORTH, w: 16, d: 16, floors: 3, style: "terrace", trade: "BOOKS" },
   { name: "Post office", x: 32.8, z: 207.5, rotY: SOUTH, w: 14, d: 14, floors: 3, style: "terrace", trade: null },
   { name: "Mile flats 1", x: -68, z: 48, rotY: NORTH, w: 24, d: 12, floors: 4, style: "terrace", trade: null },
   { name: "Mile flats 6", x: -94.1, z: 48, rotY: NORTH, w: 27.8, d: 12, floors: 4, style: "loft", trade: null },
@@ -46,16 +49,17 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Mile flats 5", x: 43, z: 184.2, rotY: EAST, w: 18, d: 12, floors: 4, style: "terrace", trade: null },
   { name: "Watchmaker", x: -51.3, z: 48, rotY: NORTH, w: 9, d: 12, floors: 3, style: "canal", trade: "ANTIQUES" },
   { name: "Pharmacy", x: -41.6, z: 48, rotY: NORTH, w: 10, d: 12, floors: 3, style: "painted", trade: "PHARMACY" },
-  { name: "Pet shop", x: -31.4, z: 48, rotY: NORTH, w: 10, d: 12, floors: 3, style: "timber", trade: "TOYS" },
+  { name: "Pet shop", x: -31.4, z: 48, rotY: NORTH, w: 10, d: 12, floors: 3, style: "timber", trade: "PETS" },
   { name: "Mile flats 2", x: -48, z: 113, rotY: EAST, w: 24, d: 12, floors: 4, style: "terrace", trade: null },
   { name: "Record shop", x: -45, z: 97.5, rotY: SOUTH, w: 10, d: 12, floors: 3, style: "loft", trade: "RECORDS" },
-  { name: "Laundry", x: -76.7, z: 101, rotY: NORTH, w: 10.6, d: 12, floors: 3, style: "painted", trade: null },
+  { name: "Laundry", x: -76.7, z: 101, rotY: NORTH, w: 10.6, d: 12, floors: 3, style: "painted", trade: "LAUNDRY" },
   { name: "Vet", x: -65.7, z: 101, rotY: NORTH, w: 11, d: 12, floors: 3, style: "terrace", trade: null },
   { name: "Travel agency", x: -91.79, z: 207.5, rotY: SOUTH, w: 10, d: 13, floors: 3, style: "canal", trade: null },
-  { name: "Second hand", x: -81.78, z: 207.5, rotY: SOUTH, w: 10, d: 13, floors: 3, style: "timber", trade: "ANTIQUES" },
+  { name: "Second hand", x: -81.78, z: 207.5, rotY: SOUTH, w: 10, d: 13, floors: 3, style: "timber", trade: "ANTIQUES", address: "second_hand" },
   { name: "Mile flats 3", x: -66.78, z: 207.5, rotY: SOUTH, w: 20, d: 12, floors: 4, style: "boulevard", trade: null },
   { name: "Mile flats 7", x: -75, z: 171, rotY: NORTH, w: 26, d: 12, floors: 4, style: "loft", trade: null },
 ];
+const HALLS = [{ plot: "hall:POTTERY", x: -10.1, z: 77.26, rotY: EAST }] as const;
 
 const WIDEST_GABLE = 12;
 const BLOCK = { north: 46, south: 212, east: 46, corner: 7.2 } as const;
@@ -72,6 +76,10 @@ const SKYLINE = {
 } as const;
 const STREET_STEP = 13;
 const LAMP_AFTER_TREE = 4.3;
+const BIKE_PAINTS = [0xe0a63a, 0x3f8f8a, 0xc4553f, 0x5b7fa8] as const;
+const AT_WALL = [{ asset: "milk_round", room: 0.3 }, { asset: "painters_ladder", room: 0.95 }, { asset: "flower_buckets", room: 0.55 }] as const;
+const ALONG_WALL = [0.42, 0.5, 0.2, 0.86] as const;
+const SHELTER_ROOM = { across: 2.2, along: 3.6 } as const;
 const TREES = ["oak_a", "birch", "cherry", "maple"] as const;
 const ISLAND = { half: 1, fromEnds: 8 } as const;
 
@@ -87,10 +95,11 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   town.band(layBand(north, south, besideWay(ring!, 1, -WALK_WIDTH), besideWay(main!, -1, -WALK_WIDTH)));
   town.band(layBand(north, south, besideWay(main!, 1, -WALK_WIDTH), east));
 
-  for (const { trade, style, floors, w, d, x, z, rotY } of PLOTS) {
-    const design = designPlot(trade ? `${style}:${trade}` : style, town.rnd);
+  for (const { trade, style, floors, w, d, x, z, rotY, address, hall } of PLOTS) {
+    const design = { ...designPlot(plotOf(style, trade), town.rnd), ...(address && OPEN_HOUSES[address]), ...(hall && LARGE_HOUSES[hall]) };
     town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
+  for (const { plot, x, z, rotY } of HALLS) town.build({ ...designPlot(plot, town.rnd), x: wi + x, z: so + z, rotY });
 
   lineMainStreet(town, main!);
   lineLanes(town, ring!, at);
@@ -113,6 +122,13 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   layEdges(town, besideWay(ring!, -1, 0.5), at);
 }
 
+function isClear({ buildings }: TownPlan, x: number, z: number, room: number): boolean {
+  return buildings.every((house) => {
+    const { across, out } = toLocalSpot(house, x, z);
+    return Math.abs(across) > house.w / 2 + room || out > room || out < -house.d - room;
+  });
+}
+
 function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot): void {
   const { so } = town.lines;
   for (const [storey, behind] of [0, 16, 32].entries()) {
@@ -120,16 +136,11 @@ function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot
     for (const [from, to] of storey === 0 ? SKYLINE.fronts : SKYLINE.behind) town.skyline(at(from, south), at(to, south), storey, 1);
     for (const [from, to] of SKYLINE.west) town.skyline([west(so + from) - behind, so + from], [west(so + to) - behind, so + to], storey, 1);
   }
-  for (const [x, z] of [[-42.8, 226], [-112.8, 226], [-115.2, 37]] as const) town.landmark("gate", ...at(x, z), SOUTH, 9.2, 3.6, 0xb98767);
+  for (const [name, x, z] of [["SOUTH END", -42.8, 226], ["SOUTH END", -112.8, 226], ["OLD TOWN", -115.2, 37]] as const) town.gate(name, ...at(x, z), SOUTH);
   town.landmark("minster", ...at(-78, 234), NORTH, 17, 30, 0xa05a45);
-  const { buildings } = town;
-  const isOpen = (x: number, z: number) => buildings.every((house) => {
-    const { across, out } = toLocalSpot(house, x, z);
-    return Math.abs(across) > house.w / 2 + 1.4 || out > 1.4 || out < -house.d - 1.4;
-  });
   for (let z = 208, planted = 0; z > 26; z -= 3) {
     const spot: Spot = [west(so + z) - 2.6, so + z];
-    if (!isOpen(...spot)) continue;
+    if (!isClear(town, ...spot, 1.4)) continue;
     town.put(TREES[planted % TREES.length]!, ...spot, z, 0.85);
     planted += 1;
   }
@@ -191,17 +202,39 @@ function layLoadingYard(town: TownPlan, at: (x: number, z: number) => Spot, yard
   for (const z of [61.4, 65]) town.lamp(...at(31.4, z), EAST);
 }
 
+function liveOnKerb(town: TownPlan, turn: number, along: Footing, beside: Footing, isFree: (spot: Footing) => boolean): void {
+  if (turn % 3 === 0 && isFree(along)) town.put("parked_cargo_bike", along.x, along.z, along.rotY + EAST, 1, { tint: BIKE_PAINTS[(turn / 3) % BIKE_PAINTS.length]! });
+  if (turn % 3 === 1 && isFree(beside)) town.put("parcel_delivery", beside.x, beside.z, beside.rotY);
+  if (turn % 3 === 2 && isFree(beside)) town.put("cafe_set", beside.x, beside.z, beside.rotY + EAST);
+}
+
+function liveAtWall(town: TownPlan, turn: number, standAt: (share: number, out: number) => Footing, isFree: (spot: Footing) => boolean): void {
+  const { asset, room } = AT_WALL[turn % AT_WALL.length]!;
+  for (const share of ALONG_WALL) {
+    const spots = Array.from({ length: 40 }, (_, i) => standAt(share, WALK_WIDTH + 0.4 + i * 0.1));
+    const wall = spots.findIndex(({ x, z }) => !isClear(town, x, z, room));
+    const [spot, street] = [spots[wall - 1], spots[0]!];
+    if (!spot || !isFree(spot) || town.buildings.some((house) => isAtLouvre(house, spot.x, spot.z))) continue;
+    return town.put(asset, spot.x, spot.z, Math.atan2(street.x - spot.x, street.z - spot.z));
+  }
+}
+
 function lineMainStreet(town: TownPlan, { centre }: Way): void {
   const { wi, so } = town.lines;
   const [from, to] = [nearestOn(centre, wi - ROAD_HALF, so + 52), nearestOn(centre, wi - 42.8, so + 206)];
+  const shelters = quarterStops(town.lines).map(({ shelter }) => shelter);
   for (const side of [-1, 1]) {
     const stand = (along: number, fromKerb: number) => ({ ...spotOnLane(centre, along, side * (ROAD_HALF + fromKerb)), rotY: pointOn(centre, along).yaw + side * EAST });
-    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => !isInShopsWay(town.entrances, x, z) && town.buildings.every((house) => Math.hypot(house.x - x, house.z - z) > 2);
+    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => !isInShopsWay(town.entrances, x, z) && town.buildings.every((house) => Math.hypot(house.x - x, house.z - z) > 2) && shelters.every((shelter) => Math.abs(shelter.x - x) > SHELTER_ROOM.across || Math.abs(shelter.z - z) > SHELTER_ROOM.along);
     for (let i = 0, along = from + (side > 0 ? 1 : 5); along < to; i += 1, along += STREET_STEP) {
       const lamp = stand(along + LAMP_AFTER_TREE, 0.4);
       town.lamp(lamp.x, lamp.z, lamp.rotY);
       const tree = stand(along, WALK_WIDTH + 0.9);
       if (isFree(tree)) town.tree(i % 3 === 2 ? "robinia" : "linden", tree.x, tree.z, i * 2.1, 0.76 + (i % 4) * 0.05);
+      liveOnKerb(town, i + (side > 0 ? 1 : 0), stand(along + STREET_STEP * 0.18, 0.95), stand(along + STREET_STEP * 0.87, 1.35), isFree);
+      liveAtWall(town, i * 2 + (side > 0 ? 1 : 0), (share, out) => stand(along + STREET_STEP * share, out), isFree);
+      const cover = stand(along + STREET_STEP * 0.5, 1.1);
+      if (i % 2 && isFree(cover)) town.put("manhole_cover", cover.x, cover.z, cover.rotY, 1, { isShadowless: true });
       const beside = stand(along + STREET_STEP * 0.62, WALK_WIDTH + 0.7);
       if (!isFree(beside)) continue;
       if (i % 2) town.put("bench", beside.x, beside.z, beside.rotY);

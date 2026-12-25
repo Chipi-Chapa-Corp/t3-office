@@ -1,6 +1,8 @@
 import type { LiveRoom, Piece } from "../../venues/venue.ts";
 import { pose } from "../../world/seatPoses.ts";
+import { inQuad, type Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { LINE_FOUR_GOES_ON, TOGETHER } from "../flats/tram_driver/line_four/name.ts";
 import { type Fitting, STILL } from "../fittings/fitting.ts";
 import { beside } from "../fittings/household.ts";
 import { hiss, ringOf, tone } from "../../audio/rings.ts";
@@ -9,10 +11,10 @@ import { DESTINATIONS, ROUTES } from "../props/sizes.ts";
 import type { Railway } from "../railway.ts";
 import { isStanding, NOTCHES, type Order, readOrder, travelledAt, writeOrder } from "./lineFour.ts";
 
-const GONG = ringOf([tone(392, 0.2, 2.2), tone(588, 0.12, 1.6), tone(1047, 0.07, 0.9), tone(1571, 0.04, 0.5)]);
-const BELL = ringOf([tone(1320, 0.09, 0.5), tone(1980, 0.05, 0.3), tone(1320, 0.09, 0.6, { after: 0.24 }), tone(1980, 0.05, 0.3, { after: 0.24 })]);
-const RAIL_JOINT = ringOf([tone(180, 0.035, 0.05, { shape: "triangle", to: 90 })], [hiss(2600, 0.02, 0.04)]);
-const NOTCH = ringOf([tone(320, 0.09, 0.05, { shape: "square", to: 170 })]);
+export const GONG = ringOf([tone(392, 0.2, 2.2), tone(588, 0.12, 1.6), tone(1047, 0.07, 0.9), tone(1571, 0.04, 0.5)]);
+export const BELL = ringOf([tone(1320, 0.09, 0.5), tone(1980, 0.05, 0.3), tone(1320, 0.09, 0.6, { after: 0.24 }), tone(1980, 0.05, 0.3, { after: 0.24 })]);
+export const RAIL_JOINT = ringOf([tone(180, 0.035, 0.05, { shape: "triangle", to: 90 })], [hiss(2600, 0.02, 0.04)]);
+export const NOTCH = ringOf([tone(320, 0.09, 0.05, { shape: "square", to: 170 })]);
 const PAPER = ringOf([], [hiss(2400, 0.08, 0.16), hiss(3600, 0.05, 0.1, { after: 0.1 })]);
 const MOTOR = ringOf([tone(90, 0.06, 1.05, { shape: "sawtooth", to: 210 })], [hiss(1800, 0.03, 1.05)]);
 const BRUSH = ringOf([], [hiss(2900, 0.06, 0.2), hiss(2500, 0.06, 0.2, { after: 0.26 })]);
@@ -25,12 +27,16 @@ const TURN_A_NOTCH = 0.5;
 const WAKES_AT = 5.2;
 const MOTOR_RUNS_FOR = 4;
 const CORD_SWINGS_FOR = 1.4;
+const [SOMEONE] = DESTINATIONS.slice(-1);
 const NORMAL_SCALE: Vec = [1.2, 1.2, 1.2];
 
 export interface Cab {
   readonly stool: Piece;
   readonly crank: Piece;
   readonly gong: Vec;
+  readonly roll: Vec;
+  readonly handle: Vec;
+  readonly walls: readonly Quad[];
 }
 
 function changeOrder(live: LiveRoom, order: Order, clock: number, line: Railway, stop: number, change: Partial<Pick<Order, "notch" | "isStopping">>): void {
@@ -38,7 +44,7 @@ function changeOrder(live: LiveRoom, order: Order, clock: number, line: Railway,
   live.notes.write("order", writeOrder({ ...order, isStopping: false, ...change, from }));
 }
 
-export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Cab, pole: Vec, map: Piece, depot: readonly Piece[], shelf: Vec): Fitting {
+export function lineFour(line: Railway, stop: number, { stool, crank, gong, roll, handle, walls }: Cab, pole: Vec, map: Piece, depot: readonly Piece[], shelf: Vec): Fitting {
   const onTheRail = (travelled: number, tint: number): Piece => {
     const { x, z, turn } = line.at(travelled);
     return { asset: "tram_model", at: [x, line.height, z], turn, scale: NORMAL_SCALE, tint };
@@ -57,7 +63,7 @@ export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Ca
   return {
     ...STILL,
     pieces: [stool, map],
-    moving: { ...Object.fromEntries(depot.map((parked, i) => [`parked${i}`, parked])), car: onTheRail(0, colorOf(0)), trailer: onTheRail(-COUPLED, colorOf(0)), crank: turned(0), light: onTheMap(0), cord: { asset: "tram_gong_cord", at: gong, turn: Math.PI } },
+    moving: { ...Object.fromEntries(depot.map((parked, i) => [`parked${i}`, parked])), car: onTheRail(0, colorOf(0)), trailer: onTheRail(-COUPLED, colorOf(0)), crank: turned(0), light: onTheMap(0), cord: { asset: "tram_gong_cord", at: gong, turn: Math.PI }, ...Object.fromEntries(DESTINATIONS.map((name, i) => [name, { asset: `tram_roll_${i}`, at: roll }])) },
     seats: { tram_stool: [pose([0, 0.57, -0.03], Math.PI)] },
     keys: {
       tram_stool: [
@@ -68,7 +74,7 @@ export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Ca
     },
     run(live) {
       const crankAt = new Glide();
-      const [struck, stopped, sentOut] = [whenRung(live, "gong"), whenRung(live, "order"), whenRung(live, "sent")];
+      const [struck, stopped, sentOut, turnedSign] = [whenRung(live, "gong"), whenRung(live, "order"), whenRung(live, "sent"), whenRung(live, "nth")];
       const joint = everyBeat(1);
       let before: ReadonlySet<string> = new Set();
       let struckAt = -CORD_SWINGS_FOR;
@@ -97,27 +103,22 @@ export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Ca
         if (pressed("KeyW") && order.notch < NOTCHES) changeOrder(live, order, clock, line, stop, { notch: order.notch + 1 });
         if (pressed("KeyS") && order.notch > 0) changeOrder(live, order, clock, line, stop, { notch: order.notch - 1 });
         if (pressed("KeyF")) strike(clock);
+        const isAtThePole = order.isStopping && isStanding(order, clock, line.length, stop);
+        const nth = Number(live.notes.read("nth")?.work ?? 0);
+        const isForSomeone = DESTINATIONS[nth] === SOMEONE;
+        DESTINATIONS.forEach((name, i) => live.show(name, i === nth));
+        turnedSign(() => live.play(NOTCH, handle));
+        const onTheMapOnly = DESTINATIONS.length - (isAtThePole ? 0 : 1);
+        live.offer({ at: handle, verb: "Turn the destination", press: () => live.notes.write("nth", String((nth + 1) % onTheMapOnly)) });
+        if (isForSomeone) live.prepare(LINE_FOUR_GOES_ON);
+        const goOn = () => live.enter(LINE_FOUR_GOES_ON, String(live.room.seed));
+        const [x, , z] = here;
+        if (isForSomeone && isDriving && order.notch > 0 && walls.some((wall) => inQuad(wall, x, z))) goOn();
         before = new Set(held);
         live.offer({ at: gong, verb: "Ring the gong", press: () => strike(clock) });
-        if (order.isStopping && !isStanding(order, clock, line.length, stop)) return;
+        if (isForSomeone && isAtThePole) live.offer({ at: pole, verb: "Get on", press: goOn });
+        if (order.isStopping && !isAtThePole) return;
         if (order.notch > 0) live.offer({ at: pole, verb: "Press for a stop", press: () => changeOrder(live, order, clock, line, stop, { isStopping: true }) });
-      };
-    },
-  };
-}
-
-export function destinationRoll(at: Vec, handle: Vec): Fitting {
-  const roll = (nth: number): Piece => ({ asset: `tram_roll_${nth}`, at });
-  return {
-    ...STILL,
-    moving: Object.fromEntries(DESTINATIONS.map((name, i) => [name.toLowerCase(), roll(i)])),
-    run(live) {
-      const turned = whenRung(live, "nth");
-      return () => {
-        const nth = Number(live.notes.read("nth")?.work ?? 0);
-        DESTINATIONS.forEach((name, i) => live.show(name.toLowerCase(), i === nth));
-        turned(() => live.play(NOTCH, handle));
-        live.offer({ at: handle, verb: "Turn the destination", press: () => live.notes.write("nth", String((nth + 1) % DESTINATIONS.length)) });
       };
     },
   };
@@ -141,15 +142,27 @@ export function stationClock(face: Piece): Fitting {
   };
 }
 
-export function photo(frame: Piece): Fitting {
+const isSomebodyThere = (live: LiveRoom): boolean => live.noteFrom(LINE_FOUR_GOES_ON, String(live.room.seed), TOGETHER) !== null;
+
+export function secondCap(cap: Piece): Fitting {
+  return { ...STILL, moving: { cap }, run: (live) => () => live.show("cap", isSomebodyThere(live)) };
+}
+
+export function photo(frame: Piece, joined: Piece = frame): Fitting {
   const [wide, facing] = [0.17, frame.turn ?? 0];
-  const flipped = (share: number): Piece => ({ ...frame, at: beside(frame, [0, 0, Math.sin(share * Math.PI) * wide + share * 0.03]), turn: facing + share * Math.PI });
+  const flipped = (picture: Piece, share: number): Piece => ({ ...picture, at: beside(frame, [0, 0, Math.sin(share * Math.PI) * wide + share * 0.03]), turn: facing + share * Math.PI });
   return {
     ...STILL,
-    moving: { frame: flipped(0) },
+    moving: { frame: flipped(frame, 0), joined: flipped(joined, 0) },
     run(live) {
       const side = switchBy(live, { at: beside(frame, [0, 0, 0.55]), verbs: ["Look at the back", "Turn the photo round"], rings: [PAPER, PAPER], lasts: Infinity });
-      return (moment) => live.move("frame", flipped(side(moment).share));
+      return (moment) => {
+        const { share } = side(moment);
+        live.move("frame", flipped(frame, share));
+        live.move("joined", flipped(joined, share));
+        live.show("frame", !isSomebodyThere(live));
+        live.show("joined", isSomebodyThere(live));
+      };
     },
   };
 }

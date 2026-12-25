@@ -41,8 +41,8 @@ export class OpenShops {
     return this.all.find(({ list, halls }) => [...list, ...halls].includes(room))!.postIn(room);
   }
 
-  lampsNear(x: number, z: number, y: number): Lamp[] {
-    return this.all.flatMap((shops) => shops.lampsNear(x, z, y));
+  lampsNear(x: number, z: number, daylight: number): Lamp[] {
+    return this.all.flatMap((shops) => shops.lampsNear(x, z, daylight));
   }
 
   runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
