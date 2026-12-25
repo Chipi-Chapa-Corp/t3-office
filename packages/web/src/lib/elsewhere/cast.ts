@@ -7,6 +7,8 @@ interface Actor {
   readonly person: Person;
 }
 
+const lookOf = (figure: Figure, lookOfGuest: (guest: string) => string): string => ("wears" in figure ? figure.wears : lookOfGuest(figure.like));
+
 const [turned, sized] = [new THREE.Quaternion(), new THREE.Vector3()];
 
 export class Cast {
@@ -18,22 +20,22 @@ export class Cast {
     else this.#figures.delete(key);
   }
 
-  step(crowd: Crowd, stance: THREE.Matrix4, lookOf: (guest: string) => string): void {
+  step(crowd: Crowd, stance: THREE.Matrix4, lookOfGuest: (guest: string) => string): void {
     for (const [key, { look, person }] of this.#actors) {
       const figure = this.#figures.get(key);
-      if (figure && lookOf(figure.like) === look) continue;
+      if (figure && lookOf(figure, lookOfGuest) === look) continue;
       person.leave();
       this.#actors.delete(key);
     }
-    for (const [key, { like, place, bend }] of this.#figures) {
-      const look = lookOf(like);
+    for (const [key, figure] of this.#figures) {
+      const look = lookOf(figure, lookOfGuest);
       const actor = this.#actors.get(key) ?? { look, person: crowd.enter(look, () => undefined) };
       this.#actors.set(key, actor);
       const { skeleton } = actor.person;
-      skeleton.root.matrix.multiplyMatrices(stance, place).decompose(skeleton.root.position, turned, sized);
+      skeleton.root.matrix.multiplyMatrices(stance, figure.place).decompose(skeleton.root.position, turned, sized);
       skeleton.root.quaternion.copy(turned);
       skeleton.root.scale.copy(sized);
-      bend?.(skeleton);
+      figure.bend?.(skeleton);
       skeleton.root.updateMatrixWorld(true);
     }
   }

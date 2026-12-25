@@ -38,10 +38,13 @@ export const STROKES: Record<string, readonly (readonly (readonly [number, numbe
   Z: [[[0, 1], [0.56, 1], [0, 0], [0.56, 0]]],
   "+": [[[0.04, 0.5], [0.52, 0.5]], [[0.28, 0.74], [0.28, 0.26]]],
   ".": [[[0.06, 0], [0.06, 0.08]]],
+  ":": [[[0.06, 0.18], [0.06, 0.26]], [[0.06, 0.66], [0.06, 0.74]]],
+  "-": [[[0.04, 0.5], [0.52, 0.5]]],
+  "?": [[[0.04, 0.8], [0.26, 1], [0.52, 0.84], [0.46, 0.58], [0.27, 0.44], [0.27, 0.26]], [[0.27, 0], [0.27, 0.08]]],
 };
 
 export function advanceOf(letter: string): number {
-  return letter === " " ? 0.4 : letter === "I" || letter === "." ? 0.42 : 0.84;
+  return letter === " " ? 0.4 : "I.:".includes(letter) ? 0.42 : 0.84;
 }
 
 export function widthOfText(text: string): number {

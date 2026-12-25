@@ -24,13 +24,15 @@ function man(paint: Paint, x: number, z: number, hair: number): void {
   paint(3, 0.026, 0.009, x, z + 0.048, hair);
 }
 
+function besideHisTram(paint: Paint): void {
+  paint(0, 0.26, 0.1, 0, 0.045, 0xb9d3dc);
+  paint(0, 0.26, 0.09, 0, -0.05, 0x9aa38c);
+  tramSeenFromTheSide(paint, 0.02, -0.015, 0.17);
+  man(paint, -0.1, -0.055, NAVY);
+}
+
 const SCENES: readonly ((paint: Paint) => void)[] = [
-  (paint) => {
-    paint(0, 0.26, 0.1, 0, 0.045, 0xb9d3dc);
-    paint(0, 0.26, 0.09, 0, -0.05, 0x9aa38c);
-    tramSeenFromTheSide(paint, 0.02, -0.015, 0.17);
-    man(paint, -0.1, -0.055, NAVY);
-  },
+  besideHisTram,
   (paint) => {
     paint(0, 0.26, 0.19, 0, 0, 0x7f93a8);
     paint(1, 0.26, 0.06, 0, -0.065, 0xf4f6f8);
@@ -41,6 +43,11 @@ const SCENES: readonly ((paint: Paint) => void)[] = [
     paint(0, 0.26, 0.19, 0, 0, 0xd9b98c);
     for (let i = 0; i < 5; i += 1) man(paint, -0.09 + i * 0.045, -0.035 + (i % 2) * 0.012, i === 3 ? 0xc9a053 : NAVY);
     paint(4, 0.26, 0.03, 0, -0.08, 0x8a6a4a);
+  },
+  (paint) => {
+    besideHisTram(paint);
+    man(paint, -0.056, -0.057, 0xe4e2de);
+    paint(3, 0.04, 0.02, -0.056, -0.078, NAVY);
   },
 ];
 

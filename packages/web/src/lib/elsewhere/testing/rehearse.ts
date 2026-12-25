@@ -1,14 +1,14 @@
-import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
+import { type Bench, type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
 import type { Moment as CatMoment } from "../../cat/journey.ts";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { collidePieces } from "../../venues/livingVenue.ts";
-import type { Deed, Piece, VenuePack } from "../../venues/venue.ts";
+import type { Deed, Piece, Ring, VenuePack } from "../../venues/venue.ts";
 import { type FloorPiece, Floors, type Foothold } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import type { Arrival, Elsewhere, LiveElsewhere, Setting } from "../elsewhere.ts";
+import type { Air, Arrival, Elsewhere, LiveElsewhere, Setting } from "../elsewhere.ts";
 import { collideBlock, STANCE } from "../livingElsewhere.ts";
 
 const DT = 1 / 30;
@@ -20,10 +20,14 @@ const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
 
 export class Rehearsal {
   readonly log: Told[] = [];
+  readonly notes = new Map<string, Bench>();
   readonly shown = new Map<string, boolean>();
   readonly pieces = new Map<string, Piece>();
   readonly models = new Set<string>();
   readonly sung = new Map<string, number>();
+  readonly lamps = new Map<number, number>();
+  readonly played: Ring[] = [];
+  air: Air | null = null;
   clock = 1_000;
   isLeft = false;
   cat: CatMoment | null = null;
@@ -43,6 +47,8 @@ export class Rehearsal {
   #at: Foothold = { x: 0, z: 0, floor: 1 };
   #turn = 0;
   #speed = 0;
+  #seat: string | null = null;
+  #held = new Set<string>();
 
   constructor(plan: Elsewhere, copy: string, brief = "", solidsOf: VenuePack["solids"] | null = null) {
     [this.#plan, this.#copy, this.#solidsOf] = [plan, copy, solidsOf];
@@ -73,7 +79,7 @@ export class Rehearsal {
           this.#raise(next);
         },
       },
-      notes: { read: () => null, write: () => undefined },
+      notes: { read: (name) => this.notes.get(name) ?? null, write: (name, work) => void this.notes.set(name, { id: name, work, by: YOU, at: this.clock * 1000 }) },
       move: (name, piece) => {
         this.pieces.set(name, piece);
         this.models.add(piece.asset);
@@ -81,12 +87,12 @@ export class Rehearsal {
       show: (name, isShown) => void this.shown.set(name, isShown),
       pose: () => undefined,
       signal: () => undefined,
-      shine: () => undefined,
-      play: () => undefined,
+      shine: (light, strength) => void this.lamps.set(light, strength),
+      play: (ring) => void this.played.push(ring),
       bend: (_, bend) => bend(this.#body, bearerBodyOf(gaitBodyOf(this.#body.root, this.#body), this.#body)),
       cast: () => undefined,
       lead: (cat) => void (this.cat = cat),
-      breathe: () => undefined,
+      breathe: (air) => void (this.air = air),
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
       bar: (gate, isShut) => {
@@ -124,6 +130,18 @@ export class Rehearsal {
     }
   }
 
+  sit(seat: string | null): void {
+    this.#seat = seat;
+    this.#step();
+  }
+
+  tap(code: string): void {
+    this.#held = new Set([code]);
+    this.#step();
+    this.#held = new Set();
+    this.#step();
+  }
+
   press(verb: string): void {
     const deed = this.#within().find((offered) => offered.verb === verb);
     if (!deed) throw new Error(`Nobody offers "${verb}" at ${this.at.map((part) => part.toFixed(2)).join(", ")}, only ${JSON.stringify(this.verbs)}`);
@@ -158,8 +176,8 @@ export class Rehearsal {
   #step(): void {
     this.clock += DT;
     this.#offered = [];
-    const you = { id: YOU, name: YOU, at: this.at, turn: this.#turn, facing: this.#turn - Math.PI, speed: this.#speed, seat: null, isYou: true, isSeen: true };
-    this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], guests: [you] });
+    const you = { id: YOU, name: YOU, at: this.at, turn: this.#turn, facing: this.#turn - Math.PI, speed: this.#speed, seat: this.#seat, isYou: true, isSeen: true };
+    this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: this.#held, beat: (this.clock * 96) / 60, overhead: [], guests: [you] });
   }
 
   #within(): Deed[] {

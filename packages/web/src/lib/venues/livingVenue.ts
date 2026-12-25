@@ -2,6 +2,8 @@ import { BODY_SLAB, type Collider, distanceToCollider, placeSolids, raiseCollide
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
+import { noteOfPlace } from "../elsewhere/chronicle.ts";
+import type { ElsewhereGate } from "../elsewhere/gate.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -47,6 +49,7 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
   readonly benches: BenchStore;
+  readonly gate: Pick<ElsewhereGate, "prepare" | "enter">;
   readonly things: ThingStage;
 }
 
@@ -163,6 +166,7 @@ export class LivingVenue {
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   #benches: BenchStore;
+  #gate: VenueFrame["gate"] | null = null;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
@@ -217,8 +221,8 @@ export class LivingVenue {
     return isInside(this.#room, this.#inRoom(spot));
   }
 
-  step({ dt, clock, hour, day, visitors, selfId, sounds, benches }: VenueFrame): void {
-    [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
+  step({ dt, clock, hour, day, visitors, selfId, sounds, benches, gate }: VenueFrame): void {
+    [this.#benches, this.#gate, this.#deeds, this.#bends, this.#direction] = [benches, gate, [], new Map(), null];
     const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
     const guests = people.filter(({ at }) => isInside(this.#room, at));
     const passers = people.filter(({ at }) => !isInside(this.#room, at));
@@ -316,6 +320,9 @@ export class LivingVenue {
         this.root.add(hook);
       },
       inRoom: (spot) => this.#inRoom(spot),
+      prepare: (place) => this.#gate?.prepare(place),
+      noteFrom: (place, copy, name) => this.#benches.get(noteOfPlace(place, copy, name)),
+      enter: (place, copy) => this.#gate?.enter(place, copy),
     };
   }
 
