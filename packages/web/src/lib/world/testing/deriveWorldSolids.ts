@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
 import { usesOf } from "../../things/uses.ts";
-import { clip, type Point } from "../../physics/heightGrid.ts";
 import { HALLWAY_PROPS } from "../houses/open/hallwayProps.ts";
 import { YARD_PROPS } from "../houses/open/yardProps.ts";
 import type { KitModels } from "./kitModels.ts";
@@ -11,6 +10,25 @@ import { SHRUBS } from "../plan.ts";
 import { COLLIDED_BY_THE_LAYOUT, DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
 import { TREE_FORMS } from "../trees.ts";
 import { FAR } from "../vehicles/catalog.ts";
+
+type Point = readonly [x: number, y: number, z: number];
+type Polygon = readonly Point[];
+
+function clip(polygon: Polygon, axis: 0 | 1 | 2, limit: number, keepsAbove: boolean): Polygon {
+  const clipped: Point[] = [];
+  for (let i = 0; i < polygon.length; i += 1) {
+    const a = polygon[i]!;
+    const b = polygon[(i + 1) % polygon.length]!;
+    const isInsideA = keepsAbove ? a[axis] >= limit : a[axis] <= limit;
+    const isInsideB = keepsAbove ? b[axis] >= limit : b[axis] <= limit;
+    if (isInsideA) clipped.push(a);
+    if (isInsideA !== isInsideB) {
+      const share = (limit - a[axis]) / (b[axis] - a[axis]);
+      clipped.push([a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share]);
+    }
+  }
+  return clipped;
+}
 
 const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);
 const POTTED: ReadonlySet<string> = new Set(["window_plants", "flower_steps", "palm_pot", "till_counter", "cafe_table"]);

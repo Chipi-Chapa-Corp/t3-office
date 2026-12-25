@@ -2,7 +2,7 @@ import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { CabJob, Collider, LateVehicle, StreetReport } from "@t3-office/protocol";
 import { Accord, isBehindOthers, settle, waitsForOthers } from "./accord.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
-import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
+import { Askings, CrossingWatch, findSpans, type Hazard, type Meeting, meetHazards, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
 import { Route } from "./route.ts";
 import { advance, asideFor, type Build, enter, findTraffic, isBarred, isStanding, lookAround, mayPullOut, type Mover } from "./rules.ts";
 import type { Roster, VehicleName } from "./services.ts";
@@ -239,11 +239,12 @@ export class LiveStreets {
       const isOver = recording !== null && since >= recording.seconds;
       const reading = recording?.read(since) ?? { ...mover, ...AT_WILL };
       const before = { at: mover.at, speed: mover.speed };
-      const isBeside = this.#losePatience(vehicle, hazards, asked, dt);
+      const met = meetHazards(mover, hazards, asked);
+      const isBeside = this.#losePatience(vehicle, met, dt);
       const isLateElsewhere = this.#time < vehicle.lateUntil;
       const isCatchingUp = isLateElsewhere && isBehindOthers(vehicle);
       const isCreeping = isBeside && !mover.build.hugsKerb;
-      const leads: Lead[] = [...findHazards(mover, hazards, asked), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(route)) : [])];
+      const leads: Lead[] = [...met.flatMap(({ lead }) => lead ?? []),...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(route)) : [])];
       const detour = this.#detours.find(mover);
       const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
       vehicle.isPassing = isClear && detour.share > 0;
@@ -276,16 +277,12 @@ export class LiveStreets {
     }
   }
 
-  #losePatience(vehicle: Occupied, hazards: readonly Hazard[], asked: ReadonlySet<Hazard>, dt: number): boolean {
+  #losePatience(vehicle: Occupied, met: readonly Meeting[], dt: number): boolean {
     const { mover } = vehicle;
-    const met = hazards.flatMap((hazard) => {
-      const lead = findHazard(mover, hazard);
-      return lead ? [{ hazard, room: lead.room, isPassable: asked.has(hazard) || (mover.build.hugsKerb && !hazard.isOnRoad) }] : [];
-    });
-    if (met.some(({ room, isPassable }) => isPassable && room < CREEPS_WITHIN)) vehicle.creepsTo = mover.at + mover.build.length;
-    const inTheWay = met.filter(({ room, isPassable }) => !isPassable && room < HELD_WITHIN);
-    vehicle.waited = inTheWay.length === 0 ? 0 : vehicle.waited + (mover.speed < STANDS_BELOW ? dt : 0);
-    if (vehicle.waited > PATIENCE_SECONDS + MAKES_WAY_SECONDS) this.#askings.add(inTheWay.flatMap(({ hazard }) => (hazard.isOnRoad ? [] : [hazard])));
+    if (met.some(({ inTheWay, isPassable }) => inTheWay && isPassable && inTheWay.room < CREEPS_WITHIN)) vehicle.creepsTo = mover.at + mover.build.length;
+    const holding = met.filter(({ inTheWay, isPassable }) => inTheWay && !isPassable && inTheWay.room < HELD_WITHIN);
+    vehicle.waited = holding.length === 0 ? 0 : vehicle.waited + (mover.speed < STANDS_BELOW ? dt : 0);
+    if (vehicle.waited > PATIENCE_SECONDS + MAKES_WAY_SECONDS) this.#askings.add(holding.flatMap(({ hazard }) => (hazard.isOnRoad ? [] : [hazard])));
     return mover.at < vehicle.creepsTo;
   }
 

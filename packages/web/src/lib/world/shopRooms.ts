@@ -28,20 +28,22 @@ export function sunniestNear(shops: readonly Shop[], { x, z }: Pick<THREE.Vector
 export class ShopRooms {
   readonly list: readonly Shop[];
   readonly halls: readonly Hall[];
+  readonly #plots: readonly (readonly [Shop, Quad])[];
   readonly #covers: ReadonlyMap<Shop | Hall, Quad>;
 
   constructor(buildings: readonly Building[]) {
     this.list = buildings.filter(hasShop).map(planShop);
     this.halls = planHalls(buildings);
+    this.#plots = this.list.map((shop) => [shop, boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0])] as const);
     this.#covers = new Map<Shop | Hall, Quad>([
-      ...this.list.map((shop) => [shop, boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0])] as const),
+      ...this.#plots,
       ...this.halls.map((hall) => [hall, coverOf(hall)] as const),
     ]);
   }
 
   roomAt(x: number, z: number, y = BLOCK_Y): Shop | null {
-    for (const shop of this.list) {
-      if (!inQuad(this.#covers.get(shop)!, x, z, DOORSTEP) || !isOnStoreyOf(shop, y)) continue;
+    for (const [shop, cover] of this.#plots) {
+      if (!inQuad(cover, x, z, DOORSTEP) || !isOnStoreyOf(shop, y)) continue;
       const { across, out } = toLocalSpot(shop, x, z);
       const isInDoorway = out > SHOP.front && out < DOORSTEP && Math.abs(across - shop.doorX) < DOOR.w / 2;
       if (isInDoorway || (out <= SHOP.front && out > shop.back && Math.abs(across) < shop.halfWidth)) return shop;

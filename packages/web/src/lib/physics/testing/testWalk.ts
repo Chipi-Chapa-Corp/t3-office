@@ -33,7 +33,7 @@ function furnish(layout: OfficeLayout): PlacedFurniture[] {
   );
 }
 
-export function testWalk(name: string, layout: OfficeLayout): void {
+export function testWalk(layouts: Readonly<Record<string, OfficeLayout>>): void {
   let parts: SolidParts;
 
   beforeAll(async () => {
@@ -46,7 +46,7 @@ export function testWalk(name: string, layout: OfficeLayout): void {
     vi.unstubAllGlobals();
   });
 
-  it(`what looks solid is solid, what stops a player is visible, and what answers a hand is within its reach: ${name}`, async () => {
+  it.each(Object.entries(layouts))("what looks solid is solid, what stops a player is visible, and what answers a hand is within its reach: %s", async (_, layout) => {
     const world = await buildVisibleWorld(layout, furnish(layout), parts);
     const { spots, highest, ...findings } = walkEverywhere(world, layout);
     expect(spots.length).toBeGreaterThan(5000);
