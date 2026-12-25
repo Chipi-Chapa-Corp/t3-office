@@ -93,9 +93,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
   const recentActivity = activeActivity
     .filter((act) => {
       const t = act.title.trim();
-      if (!t) return false;
-      if (/^mcp-[0-9a-f-]+/i.test(t) || /\.(png|jpe?g|webp|gif|mp4)$/i.test(t)) return false;
-      return true;
+      return t !== "" && !/^mcp-[0-9a-f-]+/i.test(t) && !/\.(png|jpe?g|webp|gif|mp4)$/i.test(t);
     })
     .slice(-3);
   const isWorking =

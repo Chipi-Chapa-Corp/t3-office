@@ -2,7 +2,7 @@ import type { OpenPage, PageThread } from "@t3-office/protocol";
 import { ExternalLink, X } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import type { PageStore } from "../lib/pages/pageStore.ts";
-import { ToolButton } from "./ToolButton.tsx";
+import "./WhiteboardDesk.css";
 
 interface PagesDeskProps {
   readonly thread: PageThread;
@@ -69,9 +69,9 @@ export function PagesDesk({ thread, store, onClose }: PagesDeskProps) {
           </button>
         )}
         {shown?.pages === null && <span style={{ padding: "0 0.75rem" }}>Only the owner of the room sees these pages</span>}
-        <ToolButton label="Step back (Esc)" onClick={onClose}>
+        <button type="button" className="board-tool" aria-label="Step back (Esc)" title="Step back (Esc)" onClick={onClose}>
           <X size={20} />
-        </ToolButton>
+        </button>
       </div>
     </>
   );

@@ -12,10 +12,9 @@ export interface MediaLightboxProps {
 
 export const MediaLightbox = memo(function MediaLightbox(props: MediaLightboxProps) {
   const { items, index, onChangeIndex, onClose } = props;
-  const active = index >= 0 && index < items.length ? items[index]! : null;
+  const active = items[index]!;
 
   useEffect(() => {
-    if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -30,9 +29,7 @@ export const MediaLightbox = memo(function MediaLightbox(props: MediaLightboxPro
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [active, index, items.length, onChangeIndex, onClose]);
-
-  if (!active) return null;
+  }, [index, items.length, onChangeIndex, onClose]);
 
   return createPortal(
     <div

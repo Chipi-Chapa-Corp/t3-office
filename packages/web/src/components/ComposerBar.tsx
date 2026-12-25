@@ -115,7 +115,6 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   };
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    if (disabled) return;
     const files: File[] = [];
     for (const item of Array.from(e.clipboardData.items)) {
       if (item.kind === "file") {
@@ -180,31 +179,22 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               const removeAttachment = () =>
                 onChangeAttachments((prev) => prev.filter((_, i) => i !== idx));
 
-              if (att.mimeType.startsWith("image/")) {
+              const isImage = att.mimeType.startsWith("image/");
+              if (isImage || att.mimeType.startsWith("video/")) {
                 return (
-                  <div key={`${att.name}-${idx}`} className="att-tile is-image" title={att.name}>
-                    <img
-                      src={`data:${att.mimeType};base64,${att.base64}`}
-                      alt={att.name}
-                      className="att-tile-img"
-                    />
-                    <button
-                      type="button"
-                      className="att-tile-remove"
-                      aria-label={`Remove ${att.name}`}
-                      onClick={removeAttachment}
-                    >
-                      <X size={14} strokeWidth={2.4} />
-                    </button>
-                  </div>
-                );
-              }
-
-              if (att.mimeType.startsWith("video/")) {
-                return (
-                  <div key={`${att.name}-${idx}`} className="att-tile is-media" title={att.name}>
-                    <Film size={24} className="att-tile-icon" />
-                    <span className="att-tile-label">{att.name || "Video"}</span>
+                  <div key={`${att.name}-${idx}`} className={`att-tile ${isImage ? "is-image" : "is-media"}`} title={att.name}>
+                    {isImage ? (
+                      <img
+                        src={`data:${att.mimeType};base64,${att.base64}`}
+                        alt={att.name}
+                        className="att-tile-img"
+                      />
+                    ) : (
+                      <>
+                        <Film size={24} className="att-tile-icon" />
+                        <span className="att-tile-label">{att.name}</span>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="att-tile-remove"
@@ -247,7 +237,6 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           placeholder={placeholderText}
           value={displayedText}
           onChange={(e) => {
-            if (disabled) return;
             onChangeDraft(e.target.value);
             if (e.target.value.length > 0) {
               onTypingPulse();
@@ -278,9 +267,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               type="button"
               className={`btn ptt ${recording ? "recording" : ""}`}
               disabled={disabled}
-              onClick={() => {
-                if (!disabled) onToggleVoice(false);
-              }}
+              onClick={() => onToggleVoice(false)}
               title={
                 disabled
                   ? lockedReason || "Locked"
@@ -295,9 +282,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               type="button"
               className="btn-circle"
               disabled={disabled}
-              onClick={() => {
-                if (!disabled) fileInputRef.current?.click();
-              }}
+              onClick={() => fileInputRef.current!.click()}
               title={disabled ? lockedReason || "Locked" : "Attach media or file"}
             >
               <Paperclip size={19} />
