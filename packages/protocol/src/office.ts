@@ -46,7 +46,7 @@ import {
 import { LatestReleaseSchema, ReleaseAnnouncedSchema } from "./gong.ts";
 import { LetterOpenedSchema, OpenLetterSchema, RackShownSchema, ThrowLetterAwaySchema, YourEnvelopesSchema } from "./mail.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
-import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
+import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, GiveThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -723,6 +723,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   DriveThingSchema,
   MakeThingSchema,
   ShareThingSchema,
+  GiveThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,

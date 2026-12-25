@@ -20,6 +20,7 @@ import { SYNTH_BUILDER_PROPS } from "./props/synthBuilder.ts";
 import { DESTINATIONS } from "./props/sizes.ts";
 import { TRAM_DRIVER_PROPS } from "./props/tramDriver.ts";
 import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPlan.ts";
+import { NO_WARES } from "../venues/testing/stubRoom.ts";
 
 const TOUCH = 0.07;
 const STANDING = 0.35;
@@ -55,6 +56,7 @@ function live(household: Household) {
     room: ROOM,
     inWorld: new THREE.Matrix4(),
     sculpt: () => () => undefined,
+    wares: NO_WARES,
     notes: {
       read: (name) => notes.get(name) ?? null,
       write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
@@ -156,7 +158,7 @@ describe.each([
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate, things });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate, wares: { ...NO_WARES, display: () => undefined }, things });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z), { missOf: () => Infinity });
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));

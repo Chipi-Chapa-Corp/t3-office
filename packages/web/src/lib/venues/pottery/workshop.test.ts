@@ -10,6 +10,7 @@ import { FIRING } from "./making.ts";
 import { BESIDE_THE_WHEELS, SHOP_ROOM, WHEELS } from "./sizes.ts";
 import { songOf } from "./song.ts";
 import { type Moving, openWorkshop } from "./workshop.ts";
+import { NO_WARES } from "../testing/stubRoom.ts";
 
 const ROOM: Room = { ...SHOP_ROOM, deep: 0, doorX: 2.3, paint: 0, seed: 1, parts: [] };
 const FRAME = 1 / 30;
@@ -34,6 +35,7 @@ class Watcher {
     const live: LiveRoom<Moving> = {
       room: ROOM,
       inWorld: new THREE.Matrix4(),
+      wares: NO_WARES,
       notes: { read: (note) => notes.get(note) ?? null, write: (note, work) => void notes.set(note, { id: note, work, by: name, at: this.#clock * 1000 }) },
       isTaken: () => false,
       move: (mover, piece) => void this.moved.set(mover, piece),
@@ -56,7 +58,7 @@ class Watcher {
       hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
       inRoom: ({ x, y, z }) => [x, y, z],
     };
-    this.#running = openWorkshop(live, { nth: 0, strength: 5 });
+    this.#running = openWorkshop(live, { nth: 0, strength: 5 }, { tubs: [], racks: [] });
   }
 
   see(clock: number, seats: Readonly<Record<string, string>> = {}, keys: readonly string[] = []): void {

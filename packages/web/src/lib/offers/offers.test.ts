@@ -11,7 +11,9 @@ const GUARD_HEIGHT = 2.05;
 const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
-  ["gift", "Share it", "shared"],
+  ["handiwork", "Dip it in Celadon", "dipped"],
+  ["egg's gift", "Share it", "shared"],
+  ["gift", "Give it to Ann", "gave"],
   ["spring", "Wind it up", "wound it up"],
   ["thing", "Take", "took"],
   ["guard", "Talk", "talked"],
@@ -95,6 +97,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
         if (request.type === "carry_cat") done.push(request.isCarrying ? "picked her up" : "put her down");
         if (request.type === "pet_cat") done.push("petted");
       },
+      avatarStore: new Map([["ann", { name: "Ann" }]]),
       mailStore: { take: does("took the letter") },
     },
     body: {
@@ -116,7 +119,10 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
         isUsable: (_: unknown, rivalDistance: number) => isThingOffered(rivalDistance) || has("full hands"),
         noticed: (_: unknown, rivalDistance: number) => (isThingOffered(rivalDistance) ? "ball:1" : null),
         pressUse: does("took"),
+        giftFor: () => (has("gift") ? "pot:1" : null),
+        give: does("gave"),
       },
+      bearers: { company: () => [["ann", new THREE.Vector3(5, 0, 1)]] },
     },
     place: {
       balloon: null,
@@ -126,12 +132,12 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
       shops: { venues: { hintInSeat: () => null, deedNear: () => null } },
-      open: { shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell", spotOf("deed")), press: does("rang") } : null) } } },
+      open: { shops: { venues: { handiworkNear: () => (has("handiwork") ? { away: 1, hint: says("Dip it in Celadon"), press: does("dipped") } : null), hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell", spotOf("deed")), press: does("rang") } : null) } } },
     },
     motors: has("spring") ? { keyholeNear: () => ({ motor: { keyhole: { x: 0, y: 0, z: 0 } }, spring: { hasKey: true, isFull: false } }), lockedNear: () => null, crank: does("wound it up") } : null,
     stage: {
       mirrorNear: () => (has("mirror") ? { x: 0, y: 0, z: 0 } : undefined),
-      eggs: { offerNear: ({ isForGifts }: { isForGifts: boolean }) => (has(isForGifts ? "gift" : "egg") ? { label: isForGifts ? says("Share it") : says("Honk", spotOf("egg")), press: does(isForGifts ? "shared" : "honked") } : null) },
+      eggs: { offerNear: ({ isForGifts }: { isForGifts: boolean }) => (has(isForGifts ? "egg's gift" : "egg") ? { label: isForGifts ? says("Share it") : says("Honk", spotOf("egg")), press: does(isForGifts ? "shared" : "honked") } : null) },
     },
     viewpoint: { caption: [0, 0, 0], isInsideHead: true, isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true), missOf: ([, y, z]: ThingHint["at"]) => (eyes?.isOn && (eyes.isOn === "guard" ? y === GUARD_HEIGHT : z === spotOf(eyes.isOn)[2]) ? 0 : Infinity) },
     zaplatka: {

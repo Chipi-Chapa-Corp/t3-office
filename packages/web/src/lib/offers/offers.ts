@@ -1,13 +1,14 @@
 import { offerCat } from "../cat/zaplatka.ts";
-import { offerEgg, offerGift } from "../eggs/offer.ts";
+import { offerEgg, offerGift as offerEggGift } from "../eggs/offer.ts";
 import { offerElsewhere } from "../elsewhere/gate.ts";
 import { offerLetter } from "../mail/offerLetter.ts";
 import { offerLocked } from "../motoring/doorKeys.ts";
 import { offerWinding } from "../motoring/windUp.ts";
 import { offerPage } from "../pages/pageBoards.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import { offerGift } from "../things/giving.ts";
 import { offerPaint, offerThing } from "../things/thingOffers.ts";
-import { offerDeed, offerVenueKeys } from "../venues/venues.ts";
+import { offerDeed, offerHandiwork, offerVenueKeys } from "../venues/venues.ts";
 import { offerWhiteboard } from "../whiteboard/whiteboards.ts";
 import { offerCabRide, offerWhistle } from "../world/cabs/cabOffers.ts";
 import { offerGong } from "../gong/gongs.ts";
@@ -27,6 +28,8 @@ export const OFFERINGS: readonly Offering[] = [
   offerService,
   offerVenueKeys,
   offerCat,
+  offerHandiwork,
+  offerEggGift,
   offerGift,
   offerWinding,
   offerThing,

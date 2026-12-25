@@ -3,6 +3,7 @@ import type * as THREE from "three";
 import type { Ring } from "../audio/rings.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
+import type { Ware, WaresDesk } from "../things/wares.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
@@ -88,6 +89,7 @@ export type { Ring };
 export interface Deed {
   readonly at: Vec;
   readonly verb: string;
+  readonly isWithHeld?: true;
   press(): void;
 }
 
@@ -96,9 +98,14 @@ export interface SharedNotes {
   write(name: string, note: string): void;
 }
 
+export interface WareRoom extends Omit<WaresDesk, "display"> {
+  display(homes: readonly Pick<Piece & Ware, "id" | "at">[]): void;
+}
+
 export interface LiveRoom<Moving extends string = string> {
   readonly room: Room;
   readonly notes: SharedNotes;
+  readonly wares: WareRoom;
   readonly inWorld: THREE.Matrix4;
   isTaken(asset: string): boolean;
   move(name: Moving, piece: Piece): void;

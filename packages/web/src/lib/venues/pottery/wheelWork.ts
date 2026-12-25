@@ -44,12 +44,14 @@ const UP_KEYS = { KeyW: 1, KeyS: -1 } as const;
 const OUT_KEYS = { KeyD: 1, KeyA: -1 } as const;
 export const NEW_CLAY = "Space";
 export const LISTEN = "KeyQ";
+export const CUT_OFF = "KeyR";
 export const WHEEL_KEYS: readonly SeatKey[] = [
   { code: "KeyW", label: "W", verb: "Hands up" },
   { code: "KeyS", label: "S", verb: "Hands down" },
   { code: "KeyD", label: "D", verb: "Widen" },
   { code: "KeyA", label: "A", verb: "Narrow" },
   { code: LISTEN, label: "Q", verb: "Hold a finger on it" },
+  { code: CUT_OFF, label: "R", verb: "Cut it off" },
   { code: NEW_CLAY, label: "Space", verb: "New clay" },
 ];
 

@@ -4,6 +4,7 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { SAME_STOREY } from "../world/floors.ts";
+import type { Vec } from "../world/sculptor.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { isSpringy, strike } from "./ballPlay.ts";
 import { GROWING, kindOf, specOf } from "./catalog.ts";
@@ -28,6 +29,7 @@ import { SPLASH } from "./thingSounds.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
+import type { Making } from "./wares.ts";
 
 const REACH = 1.3;
 const SIGHT_REACH = 2.3;
@@ -111,10 +113,9 @@ const MIDDLE = new THREE.Vector3();
 const cornersOf = ({ spec: { body, halfLength }, spot }: FoundThing): THREE.Vector3[] =>
   (body.type === "rigid" ? body.corners : boxCorners([0, 0, 0], [halfLength * 2, halfLength * 2, halfLength * 2])).map((corner) => new THREE.Vector3(...corner).applyMatrix4(matrixOf(spot)));
 
-function labelFor(thing: FoundThing, sight: THREE.Ray | null, among: readonly FoundThing[]): Omit<ThingHint, "keys"> {
+function labelFor(thing: FoundThing, title: string, sight: THREE.Ray | null, among: readonly FoundThing[]): Omit<ThingHint, "keys"> {
   const around = new THREE.Box3().setFromPoints(cornersOf(thing));
   const { x, y, z } = around.getCenter(new THREE.Vector3());
-  const title = thing.press?.title ?? thing.spec.name;
   const above = { title, at: [x, around.max.y + LABEL_GAP, z] } as const;
   if (!sight) return above;
   const right = new THREE.Vector3(-sight.direction.z, 0, sight.direction.x).normalize();
@@ -273,6 +274,16 @@ export class ThingHands {
     this.#take(this.#stage.loose.find((thing) => thing.id === id)!, world, false);
   }
 
+  giftFor(friend: string, { selfId }: HandsWorld): string | null {
+    const held = this.#held(selfId);
+    return held && !held.isUsed && specOf(held.id)!.isGift && !this.#store.heldBy(friend) ? held.id : null;
+  }
+
+  give(id: string, friend: string, world: HandsWorld): void {
+    this.#ask({ type: "give_thing", id, to: friend }, world);
+    specOf(id)!.sound(this.#sounds().inHand, "take", 1);
+  }
+
   lose(world: HandsWorld, { velocity, spin }: Toss): void {
     const held = this.#held(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
@@ -353,15 +364,19 @@ export class ThingHands {
     const isFresh = world.isByTouch || performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     const place = held && this.#placeFor(held, world);
-    if (place) return { ...labelFor(place, world.sight, this.#offered(world)), keys: [["E", "Put back"]] };
-    if (held) return isFresh || held.note ? { at: overhead, note: held.note, keys: isFresh ? hintHeld(held, specOf(held.id)!) : [] } : null;
+    if (place) return { ...labelFor(place, this.#titleOf(place), world.sight, this.#offered(world)), keys: [["E", "Put back"]] };
+    if (held) return isFresh || held.note ? { at: overhead, ...(held.isUsed && { title: this.#titleOf({ id: held.id, spec: specOf(held.id)! }) }), note: held.note, keys: isFresh ? hintHeld(held, specOf(held.id)!) : [] } : null;
     const incoming = this.#catching.incoming(world);
     if (incoming) return { at: overhead, keys: this.#catching.isAwaiting(incoming) ? [] : [["E", "Catch"]] };
     const nearest = this.#nearest(world, rivalDistance, this.#offered(world));
-    if (nearest) return { ...labelFor(nearest, world.sight, this.#offered(world)), keys: nearest.isVacant ? [["E", "Take another"]] : nearest.press ? [["E", nearest.press.action]] : hintLoose(nearest.spec) };
+    if (nearest) return { ...labelFor(nearest, this.#titleOf(nearest), world.sight, this.#offered(world)), keys: nearest.isVacant ? [["E", "Take another"]] : nearest.press ? [["E", nearest.press.action]] : hintLoose(nearest.spec) };
     const worn = this.#worn(selfId);
     const use = worn && specOf(worn)!.use;
     return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;
+  }
+
+  #titleOf({ id, spec, press }: Pick<FoundThing, "id" | "spec" | "press">): string {
+    return press?.title ?? spec.titled?.(this.#store.get(id)?.made ?? []) ?? spec.name;
   }
 
   #reachOut(world: HandsWorld): boolean {
@@ -518,6 +533,19 @@ export class ThingHands {
     const isGone = isSwallowed || ["light", "fragile"].includes(specOf(id)!.body.type);
     const { frame, spot, flight } = this.#frame(path, world);
     this.#ask(isGone ? { type: "finish_thing", id, departure: { frame, flight } } : { type: "put_thing", id, frame, spot, flight }, world);
+  }
+
+  make(making: Making, at: Vec, world: HandsWorld): void {
+    this.#ask({ type: "make_thing", ...making, x: at[0] / WORLD_SCALE, y: at[2] / WORLD_SCALE, ...this.#standAt(at, world) }, world);
+  }
+
+  put(id: string, at: Vec, world: HandsWorld): void {
+    this.#ask({ type: "put_thing", id, ...this.#standAt(at, world) }, world);
+  }
+
+  #standAt([x, y, z]: Vec, world: HandsWorld) {
+    const { frame, spot } = this.#frame([{ at: [x, y, z], turn: [0, 0, 0, 1] }], world);
+    return { frame, spot, flight: null };
   }
 
   #raise({ id, step }: HeldThing, world: HandsWorld): void {

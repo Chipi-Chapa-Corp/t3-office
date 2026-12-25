@@ -23,6 +23,7 @@ import { TRAIN_PROPS } from "./trainTable.ts";
 import { VAKHTER_PROPS } from "./vakhterProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
+import { carvePot, POT } from "../venues/pottery/making.ts";
 import { assembleThing, carveThings, KINDS, partsOf } from "../things/catalog.ts";
 
 export const FOR_AFAR = [SHADOW_SUFFIX, ...LEVEL_SUFFIXES] as const;
@@ -70,7 +71,9 @@ function carve(book: RecipeBook, names: readonly string[]): [string, PackedGeome
 const sketches = (book: RecipeBook, names: readonly string[]): [string, PackedGeometry][] =>
   carve(book, names).map(([name, geometry]) => [name, { ...geometry, isSketch: true }]);
 
-export const carveOnApproach = (names: readonly string[]): [string, PackedGeometry][] => sketches(ON_APPROACH, names);
+const turnPots = (names: readonly string[]): [string, PackedGeometry][] => names.filter((name) => name.startsWith(`${POT}-`)).map((name) => [name, carvePot(name)]);
+
+export const carveOnApproach = (names: readonly string[]): [string, PackedGeometry][] => [...sketches(ON_APPROACH, names), ...turnPots(names)];
 
 export const carveNear = (names: readonly string[]): [string, PackedGeometry][] =>
   inDetail(() => carve({ ...OUTDOORS, ...ON_APPROACH }, names)).flatMap(([name, geometry]) => (FOR_AFAR.some((suffix) => name.endsWith(suffix)) ? [] : [[nearOf(name), geometry]]));

@@ -14,6 +14,7 @@ import { catchIn, HEAVE, SWISH, WHOOSH } from "./thingSounds.ts";
 import { ThingStage } from "./thingStage.ts";
 import type { Heard, ThingStore } from "./thingStore.ts";
 import { Tugging } from "./tugging.ts";
+import { Wares } from "./wares.ts";
 
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
@@ -29,6 +30,7 @@ export class Things {
   readonly effects: ThingEffects;
   readonly darkroom: Darkroom;
   readonly tugging: Tugging;
+  readonly wares: Wares;
   readonly #sounds: () => OfficeSoundEngine;
   readonly #store: ThingStore;
   readonly #ear = new THREE.Vector3();
@@ -76,6 +78,7 @@ export class Things {
     });
     this.tugging = new Tugging(store, this.stage, () => this.bearers.company());
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds, () => this.bearers.whereabouts());
+    this.wares = new Wares(store, this.stage, this.hands);
   }
 
   poseForPhoto(lens: THREE.Vector3): void {
@@ -90,6 +93,7 @@ export class Things {
   live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks" | "concert">): boolean {
     this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
+    this.wares.live(world);
     this.tugging.live((winner) => this.#celebrate(winner));
     if (this.tugging.slipsFrom(world.selfId)) this.hands.lose(world, AS_IT_IS);
     this.#hushTheStopped();

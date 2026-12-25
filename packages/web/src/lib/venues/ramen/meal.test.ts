@@ -5,6 +5,7 @@ import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
 import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMeal, takes, writeMeal } from "./meal.ts";
+import { NO_WARES } from "../testing/stubRoom.ts";
 
 const EMPTY: Meal = { bowl: 2, items: [], mouthfuls: 0 };
 const full: Meal = { bowl: 1, items: ["miso", "noodles", "pork", "corn", "butter"], mouthfuls: 0 };
@@ -20,6 +21,7 @@ function openBar() {
   let clock = 1000;
   const live: LiveRoom<Mover> = {
     ...stubRoom<Mover>(ROOM),
+    wares: NO_WARES,
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),

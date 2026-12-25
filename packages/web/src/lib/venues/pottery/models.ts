@@ -209,7 +209,7 @@ export const ANSWERS = {
   wheel: "use",
   wheel_head: "use",
   rack: "built in",
-  glaze_bench: "owes use",
+  glaze_bench: "use",
   tiles: "built in",
   wedging_table: "owes use",
   pug_mill: "owes use",

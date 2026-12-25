@@ -7525,7 +7525,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           clockSec: epochSec,
           hour,
           eggs: selfId ? { you: findYou(), others: findTravellers().filter(({ id, elsewhere }) => id !== selfId && !elsewhere).map(({ id, name, spot: { x, y, z } }) => ({ id, name, x, y, z })), flying: things.stage.airborne, cars: findCars(), outside: outsideEggs } : null,
-          venues: isSettled ? { visitors: findVisitors(), selfId: propsRef.current.selfId, sounds: soundEngine, benches: props.benchStore, gate } : null,
+          venues: isSettled ? { visitors: findVisitors(), selfId: propsRef.current.selfId, sounds: soundEngine, benches: props.benchStore, gate, wares: things.wares } : null,
         });
       }
 

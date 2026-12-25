@@ -75,5 +75,5 @@ export default {
       lights: [...LAMPS.map(([lampAcross, lampOut]) => ({ ...LAMPLIGHT, at: [lampAcross, room.height - LAMP_DROP, lampOut] as const })), { ...FIRELIGHT, strength: 0 }],
     };
   },
-  run: (live) => openWorkshop(live, { nth: LAMPS.length, strength: FIRELIGHT.strength }),
+  run: (live) => openWorkshop(live, { nth: LAMPS.length, strength: FIRELIGHT.strength }, { tubs: GLAZES.map((_, glaze) => tubAt(live.room, glaze)), racks: placesOnRacks(live.room) }),
 } satisfies Venue<Moving>;

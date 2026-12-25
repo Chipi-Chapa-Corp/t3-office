@@ -100,6 +100,7 @@ export const ShareThingSchema = z.object({
   ...near,
   ...landing,
 });
+export const GiveThingSchema = z.object({ type: z.literal("give_thing"), id: ThingIdSchema, to: z.string() });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
 
 export const spareOf = (kind: string, avatarId: string): string => `${kind}:${avatarId.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(-64)}`;
@@ -145,7 +146,8 @@ export type ThingRequest =
   | z.infer<typeof KickThingSchema>
   | z.infer<typeof CountThingSchema>
   | z.infer<typeof MakeThingSchema>
-  | z.infer<typeof ShareThingSchema>;
+  | z.infer<typeof ShareThingSchema>
+  | z.infer<typeof GiveThingSchema>;
 export type ThingSignal = z.infer<typeof SignalThingSchema>;
 
 export function shareOf({ id, kind, part }: Pick<z.infer<typeof ShareThingSchema>, "id" | "kind" | "part">): { readonly piece: string; readonly what: string } {

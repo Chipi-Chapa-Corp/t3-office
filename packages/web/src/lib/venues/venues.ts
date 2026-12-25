@@ -134,6 +134,10 @@ export class Venues implements Fixture {
     return deeds.find((deed) => deed !== null) ?? null;
   }
 
+  handiworkNear(feet: THREE.Vector3, facing: number, gaze: Gaze): FoundDeed {
+    return this.#living.map((living) => living.deedNear(feet, facing, gaze, true)).find((deed) => deed !== null) ?? null;
+  }
+
   hintInSeat(id: string): ThingHint | null {
     return this.#living.map((living) => living.hintInSeat(id)).find((hint) => hint !== null) ?? null;
   }
@@ -226,6 +230,11 @@ export class Venues implements Fixture {
 export const offerVenueKeys: Offering = ({ self, place, body }) => {
   const label = self.sittingOnId ? place.open.shops.venues.hintInSeat(self.sittingOnId) : null;
   return label && { label, press: body.standUp };
+};
+
+export const offerHandiwork: Offering = ({ self, feet, viewpoint, place: { open: { shops } } }) => {
+  const deed = feet && !self.sittingOnId && shops.venues.handiworkNear(feet, self.angle, viewpoint);
+  return deed ? { label: deed.hint, press: () => deed.press() } : null;
 };
 
 export const offerDeed: Offering = (around) => offerNearest(around, around.place.open.shops.venues);

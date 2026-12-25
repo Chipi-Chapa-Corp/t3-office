@@ -26,6 +26,7 @@ import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { carvePhoto, photo } from "./kinds/photo.ts";
 import { carvePlushes, plushes } from "./kinds/plush.ts";
+import { potSpec } from "./kinds/pot.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
 import { carveRecords, records } from "./kinds/records.ts";
@@ -44,6 +45,7 @@ import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
 import { carveWaterBalloon, waterBalloon } from "./kinds/waterBalloon.ts";
 import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
 import { carveNet } from "./nets.ts";
+import { POT } from "../venues/pottery/making.ts";
 import { GOODS, goodSpec } from "./goods.ts";
 import type { ThingSpec } from "./thing.ts";
 
@@ -153,6 +155,7 @@ export function assembleThing(spec: ThingSpec, parts: ReadonlyMap<string, Packed
 export const kindOf = (id: string): string => id.slice(0, id.indexOf(":"));
 
 export function specOf(id: string): ThingSpec | null {
+  if (kindOf(id) === POT) return potSpec(id);
   return kindOf(id) === GOODS ? goodSpec(id) : (KINDS[kindOf(id)] ?? null);
 }
 

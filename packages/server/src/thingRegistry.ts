@@ -102,6 +102,11 @@ export class ThingRegistry {
     return this.#move(id, { step: this.#stepOf(id), place: { type: "held", by: avatarId, isUsed } });
   }
 
+  give(id: string, avatarId: string, friend: string): ThingState | null {
+    const held = this.heldBy(avatarId);
+    return held?.id === id && !this.heldBy(friend) ? this.#move(id, { step: held.step, place: { type: "held", by: friend, isUsed: false } }) : null;
+  }
+
   use({ id, isUsed, step }: Pick<ThingState, "id" | "step"> & { readonly isUsed: boolean }, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#move(id, { step, place: { type: "held", by: avatarId, isUsed } }) : null;
   }
