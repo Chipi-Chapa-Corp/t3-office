@@ -3022,6 +3022,7 @@ export async function startOfficeServer(
   const verifiedSessionByWs = new WeakMap<WebSocket, VerifiedDiscordSession>();
 
   server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => undefined);
     const url = safeParseRequestUrl(req);
     if (!url) {
       socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
@@ -3066,6 +3067,8 @@ export async function startOfficeServer(
     }
     socket.destroy();
   });
+
+  for (const wss of [roomWss, tunnelWss]) wss.on("connection", (ws) => ws.on("error", () => undefined));
 
   tunnelWss.on("connection", (ws) => {
     tunnelHub.attachSocket(ws);
