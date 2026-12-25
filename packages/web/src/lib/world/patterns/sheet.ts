@@ -17,6 +17,9 @@ export const WEAVES = { size: 512, layers: 8, channels: 2, brick: 0, noise: 1, s
 export const ROOMS = 8;
 export const PICTURES = { size: 256, layers: ROOMS + 2, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1 } as const;
 export const MURALS = { size: 512, layers: 4, channels: 4 } as const;
+export const TEXTURE_NAMES = ["wood", "endGrain", "linen", "knit", "felt", "leather", "wicker", "terrazzo", "stone"] as const;
+export type Texture = (typeof TEXTURE_NAMES)[number];
+export const TEXTURES = { size: 256, layers: TEXTURE_NAMES.length, channels: 1 } as const;
 export const SHEETS = { weaves: WEAVES, pictures: PICTURES, murals: MURALS } as const;
 
 export type SheetName = keyof typeof SHEETS;
@@ -59,15 +62,15 @@ export function openSheet(sheet: Sheet): Uint8ClampedArray<ArrayBuffer> {
   return new Uint8ClampedArray(sizeOf(sheet));
 }
 
-export function weave(sheet: Uint8ClampedArray, layer: number, toneAt: (u: number, v: number) => number, edgeAt: (u: number, v: number) => number): void {
-  const { size } = WEAVES;
-  let at = layer * size * size * WEAVES.channels;
+export function weave(sheet: Uint8ClampedArray, { size, channels }: Sheet, layer: number, ...paints: readonly ((u: number, v: number) => number)[]): void {
+  let at = layer * size * size * channels;
   for (let row = 0; row < size; row += 1) {
     for (let column = 0; column < size; column += 1) {
       const [u, v] = [(column + 0.5) / size, (row + 0.5) / size];
-      sheet[at] = toneAt(u, v) * 255;
-      sheet[at + 1] = edgeAt(u, v) * 255;
-      at += WEAVES.channels;
+      for (const paint of paints) {
+        sheet[at] = paint(u, v) * 255;
+        at += 1;
+      }
     }
   }
 }

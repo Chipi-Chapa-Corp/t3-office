@@ -61,6 +61,10 @@ export class Crew {
     return ask(hire(), { work: { kind: "patterns", urls }, label: null, isLast: true });
   }
 
+  paintTextures(): Promise<Parcel<Uint8ClampedArray<ArrayBuffer>>> {
+    return ask(hire(), { work: { kind: "textures", url: packFile("textures") }, label: null, isLast: true });
+  }
+
   carveModels(names: readonly string[]): Promise<Parcel<PackedKit>> {
     return this.#raise({ kind: "models", names }, null);
   }

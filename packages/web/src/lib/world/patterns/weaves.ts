@@ -83,11 +83,11 @@ function pieceAt({ unit, count, bond = 0, isUpright }: Weft, u: number, v: numbe
   return { id: hash(column, course), isOdd: (column + course) % 2 === 1, across, up, rim: Math.min(Math.min(across, 1 - across) * unit[0], Math.min(up, 1 - up) * unit[1]) };
 }
 
-function noise(cells: number): (u: number, v: number) => number {
+export function noise(cells: number, rows = cells): (u: number, v: number) => number {
   return (u, v) => {
-    const [x, y] = [u * cells, v * cells];
+    const [x, y] = [u * cells, v * rows];
     const [column, row] = [Math.floor(x), Math.floor(y)];
-    const [right, up] = [(column + 1) % cells, (row + 1) % cells];
+    const [right, up] = [(column + 1) % cells, (row + 1) % rows];
     const [fx, fy] = [x - column, y - row];
     const [sx, sy] = [fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)];
     const low = hash(column + cells, row) * (1 - sx) + hash(right + cells, row) * sx;
@@ -97,12 +97,13 @@ function noise(cells: number): (u: number, v: number) => number {
 }
 
 export function paintWeaves(sheet: Uint8ClampedArray): void {
-  weave(sheet, WEAVES.noise, noise(NOISE_CELLS), noise(NOISE_CELLS * 4));
+  weave(sheet, WEAVES, WEAVES.noise, noise(NOISE_CELLS), noise(NOISE_CELLS * 4));
   for (const [name, weft] of Object.entries(WEFTS) as [Weave, Weft][]) {
     const [width, height] = spanOf(weft);
     const ramp = (EDGE_RAMP * width) / WEAVES.size;
     weave(
       sheet,
+      WEAVES,
       WEAVES[name],
       (u, v) => weft.tone(pieceAt(weft, u, v)) / TONE_RANGE,
       (u, v) => weft.edge(pieceAt(weft, u, v), ramp, u * width, v * height),

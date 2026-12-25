@@ -7,6 +7,7 @@ import type { GoodKind } from "../things/goodKinds.ts";
 import { measureGood } from "./goodShape.ts";
 import { MATTE_CODE, type PackedGeometry, STILL_LEAF } from "./kitFormat.ts";
 import { advanceOf, STROKES, widthOfText } from "./lettering.ts";
+import { type Axis, longestSide, type Material, materialCode, turnedAxis } from "./materials.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
 import { blend, GLOW_CODE, PAINT_CODE, type Vec } from "./sculptor.ts";
@@ -59,6 +60,8 @@ export interface Finish {
   readonly smooth?: number;
   readonly turn?: Vec;
   readonly code?: number;
+  readonly of?: Material;
+  readonly grain?: Axis;
 }
 
 export interface Patch {
@@ -239,7 +242,7 @@ export class Carver {
     if (!isBelowPole && !finish.isOpen) draft.fan(below, sides, false);
     this.#isLackingSole = false;
     draft.faceOutward();
-    this.#emit(place(at, finish.turn, finish.stretch), color, finish);
+    this.#emit(place(at, finish.turn, finish.stretch), color, { grain: "z", ...finish });
   }
 
   plate(outline: readonly (readonly [number, number])[], height: number, at: Vec, color: number, bevel = 0, finish: Finish = {}): void {
@@ -496,11 +499,12 @@ export class Carver {
 
   #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
     world.multiplyMatrices(this.#stack.at(-1)!, matrix);
+    const material = finish.of ? materialCode(finish.of, turnedAxis(finish.grain ?? longestSide(draft.points, draft.pointCount), world)) : null;
     const half = this.#isMirrored ? draft.halve(world.elements, skins) : "whole";
     if (half === "right") return;
     facing.getNormalMatrix(world);
     const mesh = half === "whole" ? this.#mesh : (this.#half ??= new Mesh());
-    mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
+    mesh.add(draft, matrix, world, facing, color, finish.foot, material ?? this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
   standAs(solids: readonly SolidShape[]): this {
