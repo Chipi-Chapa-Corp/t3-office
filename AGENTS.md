@@ -17,6 +17,12 @@ Everything must look like high-end Pixar-level production work and at the same t
 - While you work, run only the test files that cover what you changed: `node_modules/.bin/vitest run <file>`. The same through `npx` costs an extra second of processor every time.
 - Leave the whole suite to CI: it runs on every open pull request. Run a whole package on your own machine only to find out why CI is red.
 
+# Merging
+
+- Merge as soon as the pull request is green and has no conflicts, even when `main` has moved on since. There is no merge queue, on purpose: with many agents at work, everybody would keep updating branches and nothing would land.
+- Bring `main` into your branch only to solve a conflict or because you need something from it, never just to be up to date.
+- Two green branches can still break `main` together. The live office is safe, it only takes builds that passed every check. Whoever merged watches the run on `main`, and if it goes red, fixes it at once or reverts.
+
 # Physical plausibility
 
 These hold everywhere, for players, agents, the janitor and every object. `packages/web/src/lib/physics/*.test.ts` checks them in CI on real maps and models.
