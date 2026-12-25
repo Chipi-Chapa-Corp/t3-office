@@ -30,6 +30,7 @@ import {
   type T3ThreadSummary,
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
+import type { LaunchThreadOptions } from "./adapter.ts";
 import { answerAsk, listAsks } from "./asks.ts";
 import type { T3Transport } from "./transport.ts";
 
@@ -134,28 +135,11 @@ function asNonNegativeInt(value: unknown): number | null {
 
 const IMAGE_PATH_RE =
   /(?:file:\/\/)?(\/[^\s"'`<>()[\]{},;\\]+\.(?:png|jpe?g|webp|gif|avif|bmp|svg))/gi;
-const MARKDOWN_MEDIA_RE = /!\[[^\]]*\]\(([^)\s]+)\)/g;
 const DEVICE_TOOL_RE =
   /(?:^|[:/._\-\s])(device_(?:open|list|screenshot|close|status|tap|act)|simulator_open|emulator_open|agent-device)(?:$|[:/._\-\s])/i;
 
 const DEVICE_LIST_RE = /(?:^|[:/._\-\s])device_list(?:$|[:/._\-\s])/i;
 const DEVICE_CLOSE_RE = /(?:^|[:/._\-\s])device_close(?:$|[:/._\-\s])/i;
-
-function normalizeMediaDedupKey(raw: string): string {
-  const stripped = mediaPathOf(raw.trim());
-  if (stripped.startsWith("/api/hosts/") || stripped.startsWith("/api/office-attachments/")) {
-    return stripped;
-  }
-  const withoutHash = stripped.split("#")[0] ?? stripped;
-  if (withoutHash.startsWith("http://") || withoutHash.startsWith("https://")) {
-    return withoutHash;
-  }
-  return withoutHash.split("?")[0] ?? withoutHash;
-}
-
-function isMediaAttachmentKind(kind: T3AttachmentKind): boolean {
-  return kind === "image" || kind === "video" || kind === "audio";
-}
 
 function isCleanMediaPath(rawPath: string): boolean {
   const cleaned = rawPath.replace(/\\+$/, "").trim();
@@ -407,18 +391,7 @@ function extractSummaryStandCounts(rec: Record<string, unknown>): T3StandSummary
   });
 }
 
-export function extractThreadStandsData(options: {
-  readonly msgData: Record<string, unknown> | null;
-  readonly activityData: Record<string, unknown> | null;
-  readonly messages: readonly T3Message[];
-  readonly mediaActivity: readonly T3ActivityItem[];
-  readonly activityItems: readonly unknown[];
-}): {
-  readonly devices: T3DeviceSession[];
-  readonly standSummary: T3StandSummary;
-} {
-  const { msgData, activityData, messages, mediaActivity, activityItems } = options;
-
+export function extractThreadDevices(activityItems: readonly unknown[]): T3DeviceSession[] {
   const deviceCatalog = new Map<string, Partial<T3DeviceSession>>();
   const deviceMap = new Map<string, T3DeviceSession>();
   const fallbackIso = new Date().toISOString();
@@ -442,17 +415,19 @@ export function extractThreadStandsData(options: {
     });
   };
 
+  const deviceIdOf = (raw: Record<string, unknown>): string | null =>
+    asString(raw.deviceId)?.trim() ??
+    asString(raw.simulatorId)?.trim() ??
+    asString(raw.emulatorId)?.trim() ??
+    asString(raw.id)?.trim() ??
+    null;
+
   const upsertDevice = (
     raw: Record<string, unknown>,
     updatedAt: string,
-    fallbackScreenshot: string | null = null,
+    fallbackScreenshot: string | null,
   ) => {
-    const id =
-      asString(raw.deviceId)?.trim() ??
-      asString(raw.simulatorId)?.trim() ??
-      asString(raw.emulatorId)?.trim() ??
-      asString(raw.id)?.trim() ??
-      null;
+    const id = deviceIdOf(raw);
     const rawName = asString(raw.name)?.trim() ?? asString(raw.deviceName)?.trim() ?? asString(raw.label)?.trim();
     const resolvedId = id ?? (rawName ? `device:${rawName}` : null);
     if (!resolvedId) return;
@@ -498,54 +473,22 @@ export function extractThreadStandsData(options: {
   };
 
   const closeDevice = (raw: Record<string, unknown>) => {
-    const id =
-      asString(raw.deviceId)?.trim() ??
-      asString(raw.simulatorId)?.trim() ??
-      asString(raw.emulatorId)?.trim() ??
-      asString(raw.id)?.trim() ??
-      null;
+    const id = deviceIdOf(raw);
     if (id) {
       deviceMap.delete(id);
     }
   };
 
-  const ingestTopLevelContainer = (container: Record<string, unknown> | null) => {
-    if (!container) return;
-    const updatedAt = asString(container.updatedAt) ?? fallbackIso;
-    const devicePanel = asRecord(container.devicePanel);
-    if (devicePanel) {
-      if (Array.isArray(devicePanel.devices)) {
-        for (const entry of devicePanel.devices) {
-          const rec = asRecord(entry);
-          if (rec) catalogDevice(rec);
-        }
-      }
-      if (Array.isArray(devicePanel.open)) {
-        for (const entry of devicePanel.open) {
-          if (typeof entry === "string") {
-            upsertDevice({ id: entry }, updatedAt);
-          } else {
-            const rec = asRecord(entry);
-            if (rec) upsertDevice(rec, asString(rec.updatedAt) ?? updatedAt);
-          }
-        }
-      }
+  const upsertOpenDevices = (open: unknown, updatedAt: string, screenshot: string | null): boolean => {
+    let hasDevice = false;
+    for (const entry of Array.isArray(open) ? open : []) {
+      const raw = typeof entry === "string" ? { id: entry } : asRecord(entry);
+      if (!raw) continue;
+      hasDevice = true;
+      upsertDevice(raw, asString(raw.updatedAt) ?? updatedAt, screenshot);
     }
-
-    for (const key of ["openDevices", "deviceSessions", "simulators", "emulators", "devices"]) {
-      const list = container[key];
-      if (!Array.isArray(list)) continue;
-      for (const entry of list) {
-        const rec = asRecord(entry);
-        if (rec) upsertDevice(rec, asString(rec.updatedAt) ?? updatedAt);
-      }
-    }
+    return hasDevice;
   };
-
-  ingestTopLevelContainer(msgData);
-  ingestTopLevelContainer(asRecord(msgData?.thread));
-  ingestTopLevelContainer(activityData);
-  ingestTopLevelContainer(asRecord(activityData?.thread));
 
   for (const rawItem of activityItems) {
     const rec = asRecord(rawItem);
@@ -588,16 +531,7 @@ export function extractThreadStandsData(options: {
               if (devRec) catalogDevice(devRec);
             }
           }
-          if (Array.isArray(cand.open)) {
-            for (const entry of cand.open) {
-              if (typeof entry === "string") {
-                upsertDevice({ id: entry }, updatedAt, itemScreenshot);
-              } else {
-                const devRec = asRecord(entry);
-                if (devRec) upsertDevice(devRec, asString(devRec.updatedAt) ?? updatedAt, itemScreenshot);
-              }
-            }
-          }
+          upsertOpenDevices(cand.open, updatedAt, itemScreenshot);
         }
         continue;
       }
@@ -625,20 +559,7 @@ export function extractThreadStandsData(options: {
 
       let matchedDevice = false;
       for (const cand of candidates) {
-        if (Array.isArray(cand.open)) {
-          for (const entry of cand.open) {
-            if (typeof entry === "string") {
-              matchedDevice = true;
-              upsertDevice({ id: entry }, updatedAt, itemScreenshot);
-            } else {
-              const devRec = asRecord(entry);
-              if (devRec) {
-                matchedDevice = true;
-                upsertDevice(devRec, asString(devRec.updatedAt) ?? updatedAt, itemScreenshot);
-              }
-            }
-          }
-        }
+        if (upsertOpenDevices(cand.open, updatedAt, itemScreenshot)) matchedDevice = true;
         const devId =
           asString(cand.deviceId) ??
           asString(cand.simulatorId) ??
@@ -682,43 +603,7 @@ export function extractThreadStandsData(options: {
     }
   }
 
-  const devices = Array.from(deviceMap.values());
-
-  const uniqueMediaKeys = new Set<string>();
-  for (const msg of messages) {
-    for (const att of msg.attachments) {
-      if (isMediaAttachmentKind(att.kind) && att.url.trim().length > 0) {
-        uniqueMediaKeys.add(normalizeMediaDedupKey(att.url));
-      }
-    }
-    if (msg.text.includes("![")) {
-      MARKDOWN_MEDIA_RE.lastIndex = 0;
-      let match = MARKDOWN_MEDIA_RE.exec(msg.text);
-      while (match !== null) {
-        const src = match[1]?.trim();
-        if (src && isMediaAttachmentKind(classifyAttachmentKind("", src))) {
-          uniqueMediaKeys.add(normalizeMediaDedupKey(src));
-        }
-        match = MARKDOWN_MEDIA_RE.exec(msg.text);
-      }
-    }
-  }
-  for (const item of mediaActivity) {
-    if (item.kind === "media" && item.detail && item.detail.trim().length > 0) {
-      uniqueMediaKeys.add(normalizeMediaDedupKey(item.detail));
-    }
-  }
-
-  const standSummary = createStandSummary({
-    mediaCount: uniqueMediaKeys.size,
-    browserTabCount: 0,
-    deviceCount: devices.length,
-  });
-
-  return {
-    devices,
-    standSummary,
-  };
+  return Array.from(deviceMap.values());
 }
 
 const ACTIVE_SUBAGENT_STATUSES = new Set<T3ThreadStatus>([
@@ -831,6 +716,53 @@ export function parseStatus(value: unknown): T3ThreadStatus {
   return parsed.success ? parsed.data : "idle";
 }
 
+function parseMessagesPage(raw: unknown) {
+  const page = asRecord(raw);
+  const threadMeta = asRecord(page?.thread);
+  const threadStatus: T3ThreadStatus | null = threadMeta?.status
+    ? parseStatus(threadMeta.status)
+    : null;
+  const rawItems =
+    (Array.isArray(page?.messages) && page.messages) ||
+    (Array.isArray(page?.items) && page.items) ||
+    [];
+  const items: Array<{ index: number; rec: Record<string, unknown>; message: T3Message }> = [];
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const rec = asRecord(rawItems[i]);
+    if (!rec) continue;
+    const itemType = asString(rec.type);
+    const rawRole =
+      itemType === "user_message"
+        ? "user"
+        : itemType === "assistant_message"
+          ? "assistant"
+          : itemType === "system_message"
+            ? "system"
+            : itemType === "tool_message"
+              ? "tool"
+              : asString(rec.role) ?? asString(rec.authorRole) ?? "assistant";
+    const role: T3Message["role"] =
+      rawRole === "user" || rawRole === "assistant" || rawRole === "system" || rawRole === "tool"
+        ? rawRole
+        : "assistant";
+    items.push({
+      index: i,
+      rec,
+      message: {
+        id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
+        role,
+        author: asString(rec.author) ?? asString(rec.senderName),
+        text: asString(rec.text) ?? asString(rec.content) ?? asString(rec.message) ?? "",
+        createdAt: asString(rec.createdAt) ?? asString(rec.updatedAt) ?? new Date().toISOString(),
+        attachments: [],
+        toolName: asString(rec.toolName),
+        status: asString(rec.status),
+      },
+    });
+  }
+  return { threadMeta, threadStatus, items };
+}
+
 function extractSseOrJson(raw: string, contentType: string): JsonRpcResponse {
   if (contentType.includes("text/event-stream")) {
     const lines = raw.split(/\r?\n/);
@@ -898,13 +830,11 @@ function unwrapMcpToolResult(result: unknown): unknown {
 }
 
 class McpSessionError extends Error {
-  readonly httpStatus: number | null;
-  readonly rpcCode: number | null;
+  readonly httpStatus: number;
 
-  constructor(message: string, httpStatus: number | null, rpcCode: number | null) {
+  constructor(message: string, httpStatus: number) {
     super(message);
     this.httpStatus = httpStatus;
-    this.rpcCode = rpcCode;
   }
 }
 
@@ -927,6 +857,14 @@ interface UploadedAttachment {
   readonly sizeBytes: number;
 }
 
+type CatalogDevice = Omit<T3DeviceSession, "screenshotUrl" | "updatedAt">;
+
+export interface McpToolInfo {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema?: Record<string, unknown>;
+}
+
 export class T3McpClient {
   readonly #transport: T3Transport;
   readonly #hostId: string;
@@ -942,19 +880,7 @@ export class T3McpClient {
   readonly #lastActivityByThread = new Map<string, unknown>();
   #deviceCatalogCache: {
     readonly fetchedAt: number;
-    readonly byId: ReadonlyMap<
-      string,
-      {
-        readonly id: string;
-        readonly hostId: string | null;
-        readonly hostLabel: string | null;
-        readonly name: string;
-        readonly platform: T3DevicePlatform;
-        readonly osVersion: string | null;
-        readonly physical: boolean;
-        readonly status: T3DeviceStatus;
-      }
-    >;
+    readonly byId: ReadonlyMap<string, CatalogDevice>;
     readonly byName: ReadonlyMap<string, string>;
   } | null = null;
   #sessionId: string | null = null;
@@ -1000,14 +926,13 @@ export class T3McpClient {
     }
     const raw = new TextDecoder().decode(res.body);
     if (res.status < 200 || res.status >= 300) {
-      throw new McpSessionError(`T3 MCP HTTP ${res.status}: ${raw.slice(0, 300)}`, res.status, null);
+      throw new McpSessionError(`T3 MCP HTTP ${res.status}: ${raw.slice(0, 300)}`, res.status);
     }
     const parsed = extractSseOrJson(raw, res.headers["content-type"] ?? "");
     if (parsed.error) {
       throw new McpSessionError(
         `T3 MCP error ${parsed.error.code}: ${parsed.error.message}`,
         res.status,
-        parsed.error.code,
       );
     }
     return parsed.result;
@@ -1047,21 +972,11 @@ export class T3McpClient {
     await this.#initPromise;
   }
 
-  async listTools(): Promise<
-    Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }>
-  > {
+  async listTools(): Promise<McpToolInfo[]> {
     await this.ensureInitialized();
     const raw = asRecord(await this.#rpc("tools/list", {}));
     const list = Array.isArray(raw?.tools) ? raw.tools : [];
-    const out: Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }> = [];
+    const out: McpToolInfo[] = [];
     for (const entry of list) {
       const rec = asRecord(entry);
       const name = asString(rec?.name);
@@ -1335,7 +1250,6 @@ export class T3McpClient {
         if (!shouldKeepSubagent(status, updatedAtMs, nowMs)) {
           continue;
         }
-        const subStands = extractSummaryStandCounts(rec);
         const bucket = childEntriesByParent.get(parentThreadId) ?? [];
         bucket.push({
           creationOrder: `${asString(rec.createdAt)} ${id}`,
@@ -1349,14 +1263,7 @@ export class T3McpClient {
             writable: !id.startsWith("thread:subagent:") && asString(rec.creationSource) !== "provider",
             provider,
             lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
-            ...(subStands
-              ? {
-                  mediaCount: subStands.mediaCount,
-                  browserTabCount: subStands.browserTabCount,
-                  deviceCount: subStands.deviceCount,
-                  stands: subStands.stands,
-                }
-              : {}),
+            ...extractSummaryStandCounts(rec),
           },
         });
         childEntriesByParent.set(parentThreadId, bucket);
@@ -1369,7 +1276,6 @@ export class T3McpClient {
 
       const runtimeMode = parseRuntimeMode(rec.runtimeMode);
       const interactionMode = parseInteractionMode(rec.interactionMode);
-      const threadStands = extractSummaryStandCounts(rec);
 
       parentThreads.set(id, {
         id,
@@ -1385,14 +1291,7 @@ export class T3McpClient {
         lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
         ...(runtimeMode ? { runtimeMode } : {}),
         ...(interactionMode ? { interactionMode } : {}),
-        ...(threadStands
-          ? {
-              mediaCount: threadStands.mediaCount,
-              browserTabCount: threadStands.browserTabCount,
-              deviceCount: threadStands.deviceCount,
-              stands: threadStands.stands,
-            }
-          : {}),
+        ...extractSummaryStandCounts(rec),
         subagents: [],
       });
     }
@@ -1417,57 +1316,15 @@ export class T3McpClient {
     readonly messages: T3Message[];
     readonly threadStatus: T3ThreadStatus | null;
   }> {
-    const rawMsgData = await this.callTool("t3_thread_read", {
-      threadId,
-      view: "messages",
-      limit: 10,
-      maxCharsPerItem: 6_000,
-    });
-    const msgData = asRecord(rawMsgData);
-    const threadMeta = asRecord(msgData?.thread);
-    const threadStatus: T3ThreadStatus | null = threadMeta?.status
-      ? parseStatus(threadMeta.status)
-      : null;
-    const rawItems =
-      (Array.isArray(msgData?.messages) && msgData.messages) ||
-      (Array.isArray(msgData?.items) && msgData.items) ||
-      [];
-    const messages: T3Message[] = [];
-    for (let i = 0; i < rawItems.length; i += 1) {
-      const rec = asRecord(rawItems[i]);
-      if (!rec) continue;
-      const itemType = asString(rec.type);
-      const rawRole =
-        itemType === "user_message"
-          ? "user"
-          : itemType === "assistant_message"
-            ? "assistant"
-            : itemType === "system_message"
-              ? "system"
-              : itemType === "tool_message"
-                ? "tool"
-                : asString(rec.role) ?? asString(rec.authorRole) ?? "assistant";
-      const role: T3Message["role"] =
-        rawRole === "user" || rawRole === "assistant" || rawRole === "system" || rawRole === "tool"
-          ? rawRole
-          : "assistant";
-      const text =
-        asString(rec.text) ??
-        asString(rec.content) ??
-        asString(rec.message) ??
-        "";
-      if (text.trim().length === 0) continue;
-      messages.push({
-        id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
-        role,
-        author: asString(rec.author) ?? asString(rec.senderName),
-        text,
-        createdAt: asString(rec.createdAt) ?? asString(rec.updatedAt) ?? new Date().toISOString(),
-        attachments: [],
-        toolName: asString(rec.toolName),
-        status: asString(rec.status),
-      });
-    }
+    const { threadStatus, items } = parseMessagesPage(
+      await this.callTool("t3_thread_read", {
+        threadId,
+        view: "messages",
+        limit: 10,
+        maxCharsPerItem: 6_000,
+      }),
+    );
+    const messages = items.map(({ message }) => message).filter(({ text }) => text.trim().length > 0);
     return { messages, threadStatus };
   }
 
@@ -1492,42 +1349,10 @@ export class T3McpClient {
       this.#lastActivityByThread.set(threadId, fetchedActivityData);
     }
     const rawActivityData = fetchedActivityData ?? this.#lastActivityByThread.get(threadId) ?? null;
-    const msgData = asRecord(rawMsgData);
-
-    const threadMeta = asRecord(msgData?.thread);
-    const threadStatus: T3ThreadStatus | null = threadMeta?.status
-      ? parseStatus(threadMeta.status)
-      : null;
-
-    const rawItems =
-      (Array.isArray(msgData?.messages) && msgData.messages) ||
-      (Array.isArray(msgData?.items) && msgData.items) ||
-      [];
+    const { threadMeta, threadStatus, items } = parseMessagesPage(rawMsgData);
 
     const messages: T3Message[] = [];
-    for (let i = 0; i < rawItems.length; i += 1) {
-      const rec = asRecord(rawItems[i]);
-      if (!rec) continue;
-      const itemType = asString(rec.type);
-      const rawRole =
-        itemType === "user_message"
-          ? "user"
-          : itemType === "assistant_message"
-            ? "assistant"
-            : itemType === "system_message"
-              ? "system"
-              : itemType === "tool_message"
-                ? "tool"
-                : asString(rec.role) ?? asString(rec.authorRole) ?? "assistant";
-      const role: T3Message["role"] =
-        rawRole === "user" || rawRole === "assistant" || rawRole === "system" || rawRole === "tool"
-          ? rawRole
-          : "assistant";
-      const rawText =
-        asString(rec.text) ??
-        asString(rec.content) ??
-        asString(rec.message) ??
-        "";
+    for (const { index: i, rec, message } of items) {
       const attachments: T3Attachment[] = [];
       const existingAttUrls = new Set<string>();
       if (Array.isArray(rec.attachments)) {
@@ -1548,9 +1373,9 @@ export class T3McpClient {
           });
         }
       }
-      let text = rawText;
-      if (role === "user" && rawText.includes("[Attached ")) {
-        const parsedInline = extractInlineSavedAttachments(rawText, i, existingAttUrls);
+      let text = message.text;
+      if (message.role === "user" && text.includes("[Attached ")) {
+        const parsedInline = extractInlineSavedAttachments(text, i, existingAttUrls);
         text = parsedInline.text;
         for (const att of parsedInline.attachments) {
           attachments.push(att);
@@ -1562,14 +1387,9 @@ export class T3McpClient {
       const position = asIntPosition(rec.position);
       const senderThreadId = asString(rec.senderThreadId);
       messages.push({
-        id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
-        role,
-        author: asString(rec.author) ?? asString(rec.senderName),
+        ...message,
         text,
-        createdAt: asString(rec.createdAt) ?? asString(rec.updatedAt) ?? new Date().toISOString(),
         attachments,
-        toolName: asString(rec.toolName),
-        status: asString(rec.status),
         ...(position !== undefined ? { position } : {}),
         ...(senderThreadId ? { senderThreadId } : {}),
       });
@@ -1601,14 +1421,7 @@ export class T3McpClient {
       position: number | undefined,
     ) => {
       const cleaned = rawPath.replace(/\\+$/, "");
-      if (
-        cleaned.includes("/node_modules/") ||
-        cleaned.includes("/public/textures/") ||
-        /[*?{}$[\]<>]/.test(cleaned) ||
-        cleaned.includes("..")
-      ) {
-        return;
-      }
+      if (!isCleanMediaPath(cleaned)) return;
       const isAllowedRoot =
         /^(?:https?:\/\/|data:|t3-attachment:\/\/|\/(?:var|home|tmp|Users|mnt|opt|srv|root|data|private|Volumes|api)\/)/.test(
           cleaned,
@@ -1870,13 +1683,7 @@ export class T3McpClient {
       activity.push(item);
     }
 
-    const { devices: rawDevices, standSummary } = extractThreadStandsData({
-      msgData,
-      activityData,
-      messages,
-      mediaActivity,
-      activityItems,
-    });
+    const rawDevices = extractThreadDevices(activityItems);
 
     const devices =
       rawDevices.length > 0 ? await this.#enrichDevicesWithCatalog(rawDevices) : rawDevices;
@@ -1886,7 +1693,7 @@ export class T3McpClient {
       subagents,
       activity,
       devices,
-      standSummary,
+      standSummary: { browserTabCount: 0, deviceCount: rawDevices.length },
       threadStatus: resolvedStatus,
       threadConfig,
       pendingRequestCount: typeof threadMeta?.pendingRequestCount === "number" ? threadMeta.pendingRequestCount : 0,
@@ -1898,19 +1705,7 @@ export class T3McpClient {
     if (this.#deviceCatalogCache && now - this.#deviceCatalogCache.fetchedAt < 12_000) {
       return this.#deviceCatalogCache;
     }
-    const byId = new Map<
-      string,
-      {
-        readonly id: string;
-        readonly hostId: string | null;
-        readonly hostLabel: string | null;
-        readonly name: string;
-        readonly platform: T3DevicePlatform;
-        readonly osVersion: string | null;
-        readonly physical: boolean;
-        readonly status: T3DeviceStatus;
-      }
-    >();
+    const byId = new Map<string, CatalogDevice>();
     const byName = new Map<string, string>();
     try {
       const raw = asRecord(await this.callTool("device_list", {}));
@@ -2076,17 +1871,7 @@ export class T3McpClient {
     }
   }
 
-  async launchThread(options: {
-    projectId?: string | null;
-    title: string;
-    message?: string;
-    attachments?: readonly UploadAttachmentInput[];
-    scratch?: boolean;
-    worktree?: boolean;
-    modelSelection?: T3ModelSelection;
-    runtimeMode?: T3RuntimeMode;
-    interactionMode?: T3InteractionMode;
-  }): Promise<string> {
+  async launchThread(options: LaunchThreadOptions): Promise<string> {
     const args: Record<string, unknown> = {
       title: options.title,
     };

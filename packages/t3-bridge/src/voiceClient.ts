@@ -1,10 +1,7 @@
 import { VOICE_MAX_CHUNK_BYTES } from "@t3-office/protocol";
 import { z } from "zod";
+import { mintTicket } from "./rpc.ts";
 import type { T3HttpResponse, T3SocketHandle, T3Transport } from "./transport.ts";
-
-const TicketResponseSchema = z.object({
-  ticket: z.string().min(1),
-});
 
 const TranscriptionResultSchema = z.object({
   text: z.string(),
@@ -295,18 +292,6 @@ export class T3VoiceClient {
     return this.#caps;
   }
 
-  async #mintMediaTicket(): Promise<string> {
-    const res = await this.#transport.request("POST", "/api/auth/websocket-ticket/media", {});
-    if (res.status < 200 || res.status >= 300) {
-      const fallback = await this.#transport.request("POST", "/api/auth/websocket-ticket", {});
-      if (fallback.status < 200 || fallback.status >= 300) {
-        throw new Error(`Failed to mint T3 media ticket (${fallback.status})`);
-      }
-      return TicketResponseSchema.parse(JSON.parse(new TextDecoder().decode(fallback.body))).ticket;
-    }
-    return TicketResponseSchema.parse(JSON.parse(new TextDecoder().decode(res.body))).ticket;
-  }
-
   async #transcribeBatch(pcm16Chunks: readonly Uint8Array[]): Promise<string> {
     const res = await this.#transport.request(
       "POST",
@@ -462,7 +447,7 @@ export class T3VoiceClient {
     }
 
     const usePcm16Wire = this.#caps.supportsStreamPcm16;
-    const ticket = await this.#mintMediaTicket();
+    const ticket = await mintTicket(this.#transport, "media");
     const socket: T3SocketHandle = await this.#transport.openWebSocket(
       `/ws/voice?wsTicket=${encodeURIComponent(ticket)}`,
       {},
@@ -477,26 +462,28 @@ export class T3VoiceClient {
     const pendingChunks: Uint8Array[] = [];
     let totalRecordedBytes = 0;
 
+    const finishFromRecording = (describe: (err: unknown) => string) => {
+      void this.#transcribeBatch(recordedPcm16)
+        .then((text) => {
+          if (!closed) {
+            closed = true;
+            callbacks.onFinished(text);
+          }
+        })
+        .catch((err) => {
+          if (!closed) {
+            closed = true;
+            callbacks.onError(describe(err));
+          }
+        });
+    };
+
     const triggerBatchFallback = (originalError: string) => {
       if (closed || fallbackToBatch) return;
       fallbackToBatch = true;
       socket.close(1000, "fallback");
       if (finishing) {
-        void this.#transcribeBatch(recordedPcm16)
-          .then((text) => {
-            if (!closed) {
-              closed = true;
-              callbacks.onFinished(text);
-            }
-          })
-          .catch((err) => {
-            if (!closed) {
-              closed = true;
-              callbacks.onError(
-                err instanceof Error ? `${originalError} (${err.message})` : originalError,
-              );
-            }
-          });
+        finishFromRecording((err) => (err instanceof Error ? `${originalError} (${err.message})` : originalError));
       }
     };
 
@@ -592,19 +579,7 @@ export class T3VoiceClient {
         finishing = true;
         if (fallbackToBatch) {
           callbacks.onTranscript("", "[Transcribing via T3 STT…]");
-          void this.#transcribeBatch(recordedPcm16)
-            .then((text) => {
-              if (!closed) {
-                closed = true;
-                callbacks.onFinished(text);
-              }
-            })
-            .catch((err) => {
-              if (!closed) {
-                closed = true;
-                callbacks.onError(err instanceof Error ? err.message : String(err));
-              }
-            });
+          finishFromRecording((err) => (err instanceof Error ? err.message : String(err)));
           return;
         }
         pump();

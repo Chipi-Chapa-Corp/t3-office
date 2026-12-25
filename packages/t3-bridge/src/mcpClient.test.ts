@@ -7,6 +7,18 @@ interface RecordedCall {
   readonly args: Record<string, unknown>;
 }
 
+function rpcAnswer(id: number, outcome: object, status = 200, headers: Record<string, string> = {}): T3HttpResponse {
+  return {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+    body: new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id, ...outcome })),
+  };
+}
+
+async function noWebSocket(): Promise<T3SocketHandle> {
+  throw new Error("Not implemented");
+}
+
 function createMockTransport(
   handler: (toolName: string, args: Record<string, unknown>) => unknown,
 ): { transport: T3Transport; calls: RecordedCall[] } {
@@ -32,15 +44,9 @@ function createMockTransport(
         calls.push({ name, args });
         result = { structuredContent: handler(name, args) };
       }
-      return {
-        status: 200,
-        headers: { "content-type": "application/json" },
-        body: new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id: parsed.id, result })),
-      };
+      return rpcAnswer(parsed.id, { result });
     },
-    async openWebSocket(): Promise<T3SocketHandle> {
-      throw new Error("Not implemented");
-    },
+    openWebSocket: noWebSocket,
   };
   return { transport, calls };
 }
@@ -591,12 +597,7 @@ describe("T3McpClient.readThread", () => {
     expect(toolSteps[11]?.id).toBe("tool-12");
     expect(toolSteps[11]?.position).toBe(31);
     expect(result.devices).toEqual([]);
-    expect(result.standSummary).toEqual({
-      mediaCount: 1,
-      browserTabCount: 0,
-      deviceCount: 0,
-      stands: [],
-    });
+    expect(result.standSummary).toEqual({ browserTabCount: 0, deviceCount: 0 });
   });
 
   it("keeps media across runs and beyond 48 activity entries", async () => {
@@ -726,9 +727,7 @@ describe("T3McpClient.readThread", () => {
       screenshotUrl: "/tmp/device/pixel-screen.png",
     });
 
-    expect(result.standSummary.mediaCount).toBeGreaterThanOrEqual(2);
     expect(result.standSummary.deviceCount).toBe(1);
-    expect(result.standSummary.stands).toEqual(["media", "device"]);
   });
 
   it("extracts stand summary counts from top-level fields in listThreads", async () => {
@@ -855,7 +854,7 @@ describe("T3McpClient.readThread", () => {
       osVersion: "Android 14.0",
       status: "booted",
     });
-    expect(result.standSummary.stands).toEqual(["device"]);
+    expect(result.standSummary.deviceCount).toBe(1);
   });
 
   it("filters killed provider subagents matched via child tool UUID or killed role, and marks actively progressing provider subagents as running", async () => {
@@ -1028,58 +1027,26 @@ describe("T3McpClient session recovery", () => {
         if (parsed.method === "initialize") {
           initCalls += 1;
           seenInitSessionHeaders.push(headers["Mcp-Session-Id"]);
-          return {
-            status: 200,
-            headers: {
-              "content-type": "application/json",
-              "mcp-session-id": activeSessionId,
-            },
-            body: new TextEncoder().encode(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id: parsed.id,
-                result: { protocolVersion: "2025-06-18", capabilities: {} },
-              }),
-            ),
-          };
+          return rpcAnswer(parsed.id, { result: { protocolVersion: "2025-06-18", capabilities: {} } }, 200, {
+            "mcp-session-id": activeSessionId,
+          });
         }
         if (headers["Mcp-Session-Id"] !== activeSessionId) {
-          return {
-            status: 404,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id: parsed.id,
-                error: {
-                  code: -32600,
-                  message:
-                    "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session",
-                },
-              }),
-            ),
+          const error = {
+            code: -32600,
+            message:
+              "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session",
           };
+          return rpcAnswer(parsed.id, { error }, 404);
         }
         const toolName = parsed.params?.name;
         const structuredContent =
           toolName === "t3_project_list"
             ? { projects: [{ id: "p-1", name: "t3-office", path: "/repo" }] }
             : { providers: [] };
-        return {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: new TextEncoder().encode(
-            JSON.stringify({
-              jsonrpc: "2.0",
-              id: parsed.id,
-              result: { structuredContent },
-            }),
-          ),
-        };
+        return rpcAnswer(parsed.id, { result: { structuredContent } });
       },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("Not implemented");
-      },
+      openWebSocket: noWebSocket,
     };
 
     const client = new T3McpClient("host-1", transport);
@@ -1109,13 +1076,7 @@ describe("T3McpClient session recovery", () => {
           method: string;
         };
         if (parsed.method === "initialize") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
-            body: new TextEncoder().encode(
-              JSON.stringify({ jsonrpc: "2.0", id: parsed.id, result: {} }),
-            ),
-          };
+          return rpcAnswer(parsed.id, { result: {} }, 200, { "mcp-session-id": "sess-1" });
         }
         return {
           status: 401,
@@ -1123,9 +1084,7 @@ describe("T3McpClient session recovery", () => {
           body: new TextEncoder().encode("Unauthorized"),
         };
       },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("Not implemented");
-      },
+      openWebSocket: noWebSocket,
     };
 
     const client = new T3McpClient("host-1", transport);

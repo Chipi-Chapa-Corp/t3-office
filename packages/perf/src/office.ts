@@ -124,12 +124,12 @@ function installPerfAdapter(world: PerfWorld): { toggleSubagent(): void } {
   };
 }
 
-function writeState(): string {
+export function writeState(name: string): string {
   const lines = [HALLWAY_FURNITURE, ROOM_FURNITURE].flatMap((block) => block.split("|"));
   const furniture = lines.map((line, index) => {
     const [kind, x, y, degrees] = line.split(" ");
     return {
-      id: `perf-furniture-${index}`,
+      id: `${name}-furniture-${index}`,
       kind: kind as FurnitureKind,
       x: Number(x),
       y: Number(y),
@@ -137,7 +137,7 @@ function writeState(): string {
       lit: true,
     };
   });
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-perf-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), `t3-office-${name}-`));
   const stateFile = path.join(directory, "state.json");
   fs.writeFileSync(stateFile, JSON.stringify({ hosts: [], furniture }));
   return stateFile;
@@ -180,7 +180,7 @@ export interface PerfOffice {
 
 export async function startPerfOffice(world: PerfWorld, paced = true): Promise<PerfOffice> {
   const { toggleSubagent } = installPerfAdapter(world);
-  const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState() });
+  const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState("perf") });
   const walkers: Walker[] = [];
   for (let index = 0; index < world.walkers; index += 1) walkers.push(await startWalker(server.port, index));
   const stepWalkers = () => {
@@ -223,18 +223,14 @@ export class Spectator {
     });
   }
 
-  position(name: string): { readonly x: number; readonly y: number } {
-    return this.#find(name);
-  }
-
-  #find(name: string) {
+  position(name: string) {
     const avatar = [...this.#avatars.values()].find((candidate) => candidate.name === name);
     if (!avatar) throw new Error(`${name} is not in the office`);
     return avatar;
   }
 
   departures(name: string): number {
-    const { id } = this.#find(name);
+    const { id } = this.position(name);
     return this.#departures.filter((departed) => departed === id).length;
   }
 

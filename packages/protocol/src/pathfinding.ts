@@ -168,11 +168,12 @@ export function isNavPointWalkable(grid: OfficeNavGrid, x: number, y: number): b
   return grid.cells[gy * grid.cols + gx]! > 0;
 }
 
+const SNAP_RADIUS_CELLS = 18;
+
 function snapToWalkableCell(
   grid: OfficeNavGrid,
   x: number,
   y: number,
-  maxRadius = 18,
 ): { readonly gx: number; readonly gy: number } | null {
   const sx = toGridX(grid, x);
   const sy = toGridY(grid, y);
@@ -182,7 +183,7 @@ function snapToWalkableCell(
   let bestGx = -1;
   let bestGy = -1;
   let bestDistSq = Infinity;
-  for (let rad = 1; rad <= maxRadius; rad += 1) {
+  for (let rad = 1; rad <= SNAP_RADIUS_CELLS; rad += 1) {
     const x0 = Math.max(0, sx - rad);
     const x1 = Math.min(grid.cols - 1, sx + rad);
     const y0 = Math.max(0, sy - rad);
@@ -213,12 +214,11 @@ export function findNearestWalkablePoint(
   grid: OfficeNavGrid,
   x: number,
   y: number,
-  maxSearchCells = 18,
 ): Point2D {
   if (isNavPointWalkable(grid, x, y)) {
     return { x, y };
   }
-  const cell = snapToWalkableCell(grid, x, y, maxSearchCells);
+  const cell = snapToWalkableCell(grid, x, y);
   if (!cell) return { x, y };
   return {
     x: Math.round(cellCenterX(grid, cell.gx)),
@@ -342,13 +342,9 @@ export function findOfficePath(
   const goalY = goalWalkable ? to.y : cellCenterY(grid, goalCell.gy);
 
   if (
-    startCell.gx === goalCell.gx &&
-    startCell.gy === goalCell.gy
+    (startCell.gx === goalCell.gx && startCell.gy === goalCell.gy) ||
+    hasClearLineOfSight(grid, startX, startY, goalX, goalY, clearance)
   ) {
-    return [{ x: Math.round(goalX), y: Math.round(goalY) }];
-  }
-
-  if (hasClearLineOfSight(grid, startX, startY, goalX, goalY, clearance)) {
     return [{ x: Math.round(goalX), y: Math.round(goalY) }];
   }
 
@@ -425,14 +421,14 @@ export function findOfficePath(
 
   const rawPoints: Point2D[] = [];
   let cursor = endIdx;
-  while (cursor !== -1 && cursor !== startIdx) {
+  while (cursor !== startIdx) {
     const gx = cursor % cols;
     const gy = (cursor - gx) / cols;
     rawPoints.push({ x: cellCenterX(grid, gx), y: cellCenterY(grid, gy) });
     cursor = cameFrom[cursor]!;
   }
   rawPoints.reverse();
-  if (found && goalWalkable && rawPoints.length > 0) {
+  if (found && goalWalkable) {
     rawPoints[rawPoints.length - 1] = { x: goalX, y: goalY };
   }
 
@@ -461,5 +457,5 @@ export function findOfficePath(
     anchorIdx = farthest;
   }
 
-  return smoothed.length > 0 ? smoothed : [{ x: Math.round(goalX), y: Math.round(goalY) }];
+  return smoothed;
 }

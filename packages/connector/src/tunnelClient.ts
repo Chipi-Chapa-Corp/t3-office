@@ -51,41 +51,22 @@ export class T3OfficeConnector {
     if (path.startsWith("http://") || path.startsWith("https://")) {
       return path;
     }
-    const normalized = path.startsWith("/") ? path : `/${path}`;
-    return `${base}${normalized}`;
+    return `${base}${path}`;
   }
 
   #resolveLocalWs(path: string): string {
-    const httpUrl = this.#resolveLocalHttp(path);
-    if (httpUrl.startsWith("https://")) {
-      return `wss://${httpUrl.slice("https://".length)}`;
-    }
-    return `ws://${httpUrl.slice("http://".length)}`;
+    return this.#resolveLocalHttp(path).replace(/^http/, "ws");
   }
 
   #mergeAuthHeaders(headers: Record<string, string>): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(headers)) {
-      if (k.toLowerCase() !== "host") {
-        out[k] = v;
-      }
-    }
-    if (this.#options.localT3Token.length > 0 && !out.authorization && !out.Authorization) {
-      out.Authorization = `Bearer ${this.#options.localT3Token}`;
-    }
-    return out;
+    const { localT3Token } = this.#options;
+    return localT3Token.length > 0 ? { ...headers, Authorization: `Bearer ${localT3Token}` } : headers;
   }
 
   #connect(): void {
     if (this.#stopped) return;
-    const base = this.#options.serverUrl.replace(/\/+$/, "");
-    const wsUrl = base.startsWith("http://")
-      ? `ws://${base.slice("http://".length)}/ws/tunnel`
-      : base.startsWith("https://")
-        ? `wss://${base.slice("https://".length)}/ws/tunnel`
-        : base.endsWith("/ws/tunnel")
-          ? base
-          : `${base}/ws/tunnel`;
+    const base = this.#options.serverUrl.replace(/\/+$/, "").replace(/^http/, "ws");
+    const wsUrl = base.endsWith("/ws/tunnel") ? base : `${base}/ws/tunnel`;
 
     const ws = new WebSocket(wsUrl);
     this.#tunnelWs = ws;
@@ -171,12 +152,11 @@ export class T3OfficeConnector {
       });
 
       localWs.on("message", (data, isBinary) => {
-        const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
         this.#send({
           type: "ws_frame",
           streamId: msg.streamId,
           isBinary,
-          dataBase64: buf.toString("base64"),
+          dataBase64: (data as Buffer).toString("base64"),
         });
       });
 

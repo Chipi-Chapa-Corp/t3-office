@@ -92,7 +92,7 @@ export function parsePairingLink(
   }
 
   const url = new URL(trimmed);
-  const hashParams = new URLSearchParams(url.hash.startsWith("#") ? url.hash.slice(1) : url.hash);
+  const hashParams = new URLSearchParams(url.hash.slice(1));
   const rawToken =
     hashParams.get("token") ??
     hashParams.get("code") ??
@@ -122,7 +122,7 @@ export function parsePairingLink(
 
 async function mintMcpAccessToken(options: {
   baseUrl: string;
-  envToken: string | null;
+  envToken: string;
   rawCode: string;
   clientLabel: string;
 }): Promise<string | null> {
@@ -169,28 +169,27 @@ async function mintMcpAccessToken(options: {
     | { _tag: "pairing-code"; access: string; code: string }
     | null = null;
 
-  if (envToken) {
-    const approvalRes = await fetch(`${baseUrl}/oauth/mcp/approval`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": T3_OAUTH_USER_AGENT,
-        Authorization: `Bearer ${envToken}`,
-      },
-      body: JSON.stringify(authorization),
-    });
-    if (approvalRes.ok) {
-      const approvalParsed = McpApprovalResultSchema.safeParse(await approvalRes.json());
-      if (approvalParsed.success && approvalParsed.data.csrfToken) {
-        const available = approvalParsed.data.oneClickAccess ?? [];
-        const access =
-          ACCESS_PREFERENCE.find((level) => available.includes(level)) ?? "full-access";
-        decisionPayload = {
-          _tag: "browser-session",
-          access,
-          csrfToken: approvalParsed.data.csrfToken,
-        };
-      }
+  const headers = {
+    "Content-Type": "application/json",
+    "User-Agent": T3_OAUTH_USER_AGENT,
+    Authorization: `Bearer ${envToken}`,
+  };
+  const approvalRes = await fetch(`${baseUrl}/oauth/mcp/approval`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(authorization),
+  });
+  if (approvalRes.ok) {
+    const approvalParsed = McpApprovalResultSchema.safeParse(await approvalRes.json());
+    if (approvalParsed.success && approvalParsed.data.csrfToken) {
+      const available = approvalParsed.data.oneClickAccess ?? [];
+      const access =
+        ACCESS_PREFERENCE.find((level) => available.includes(level)) ?? "full-access";
+      decisionPayload = {
+        _tag: "browser-session",
+        access,
+        csrfToken: approvalParsed.data.csrfToken,
+      };
     }
   }
 
@@ -202,17 +201,9 @@ async function mintMcpAccessToken(options: {
     };
   }
 
-  const decisionHeaders: Record<string, string> = {
-    "Content-Type": "application/json",
-    "User-Agent": T3_OAUTH_USER_AGENT,
-  };
-  if (envToken) {
-    decisionHeaders.Authorization = `Bearer ${envToken}`;
-  }
-
   const decisionRes = await fetch(`${baseUrl}/oauth/mcp/decision`, {
     method: "POST",
-    headers: decisionHeaders,
+    headers,
     body: JSON.stringify({
       authorization,
       decision: decisionPayload,
@@ -255,6 +246,19 @@ async function mintMcpAccessToken(options: {
   return tokenParsed.success ? tokenParsed.data.access_token : null;
 }
 
+async function readEnvironmentName(baseUrl: string, headers: Record<string, string>): Promise<string | null> {
+  try {
+    const metaRes = await fetch(`${baseUrl}/.well-known/t3/environment`, { headers });
+    if (!metaRes.ok) return null;
+    const meta = (await metaRes.json()) as Record<string, unknown>;
+    if (typeof meta.label === "string" && meta.label.trim().length > 0) return meta.label.trim();
+    if (typeof meta.name === "string" && meta.name.trim().length > 0) return meta.name.trim();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ResolvedT3Credentials {
   readonly baseUrl: string;
   readonly accessToken: string;
@@ -265,13 +269,12 @@ export interface ResolvedT3Credentials {
 export async function resolveT3Credentials(options: {
   baseUrl: string;
   rawToken: string;
-  clientLabel?: string;
+  clientLabel: string;
   requireExchange?: boolean;
 }): Promise<ResolvedT3Credentials> {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
-  const clientLabel = options.clientLabel ?? "T3 Office";
   let accessToken = options.rawToken;
-  let exchangedEnvToken: string | null = null;
+  let isExchanged = false;
   let exchangeFailureStatus: number | null = null;
 
   try {
@@ -280,7 +283,7 @@ export async function resolveT3Credentials(options: {
       subject_token: options.rawToken,
       subject_token_type: BOOTSTRAP_TOKEN_TYPE,
       requested_token_type: ACCESS_TOKEN_TYPE,
-      client_label: clientLabel,
+      client_label: options.clientLabel,
     });
     const exchangeRes = await fetch(`${baseUrl}/oauth/token`, {
       method: "POST",
@@ -294,7 +297,7 @@ export async function resolveT3Credentials(options: {
       const parsed = AccessTokenResultSchema.safeParse(await exchangeRes.json());
       if (parsed.success) {
         accessToken = parsed.data.access_token;
-        exchangedEnvToken = accessToken;
+        isExchanged = true;
       }
     } else {
       exchangeFailureStatus = exchangeRes.status;
@@ -304,10 +307,9 @@ export async function resolveT3Credentials(options: {
       const msg = err instanceof Error ? err.message : "Network error";
       throw new Error(`Failed to exchange pairing code with ${baseUrl}: ${msg}`);
     }
-    accessToken = options.rawToken;
   }
 
-  if (options.requireExchange && !exchangedEnvToken) {
+  if (options.requireExchange && !isExchanged) {
     const detail = exchangeFailureStatus !== null ? ` (HTTP ${exchangeFailureStatus})` : "";
     throw new Error(
       `Pairing code was rejected or expired${detail}. Create a fresh link in T3 Code and try again.`,
@@ -318,33 +320,18 @@ export async function resolveT3Credentials(options: {
   try {
     mcpToken = await mintMcpAccessToken({
       baseUrl,
-      envToken: exchangedEnvToken ?? accessToken,
+      envToken: accessToken,
       rawCode: options.rawToken,
-      clientLabel,
+      clientLabel: options.clientLabel,
     });
   } catch {
-    mcpToken = null;
+    void 0;
   }
 
-  let suggestedName: string | null = null;
-  try {
-    const metaRes = await fetch(`${baseUrl}/.well-known/t3/environment`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "User-Agent": T3_OAUTH_USER_AGENT,
-      },
-    });
-    if (metaRes.ok) {
-      const meta = (await metaRes.json()) as Record<string, unknown>;
-      if (typeof meta.label === "string" && meta.label.trim().length > 0) {
-        suggestedName = meta.label.trim();
-      } else if (typeof meta.name === "string" && meta.name.trim().length > 0) {
-        suggestedName = meta.name.trim();
-      }
-    }
-  } catch {
-    suggestedName = null;
-  }
+  const suggestedName = await readEnvironmentName(baseUrl, {
+    Authorization: `Bearer ${accessToken}`,
+    "User-Agent": T3_OAUTH_USER_AGENT,
+  });
 
   return { baseUrl, accessToken, mcpToken, suggestedName };
 }
@@ -369,7 +356,7 @@ export interface PendingMcpOAuthFlow {
 export async function startMcpOAuthAuthorization(options: {
   readonly mcpUrl: string;
   readonly redirectUri: string;
-  readonly clientLabel?: string;
+  readonly clientLabel: string;
 }): Promise<PendingMcpOAuthFlow> {
   const parsed = new URL(options.mcpUrl.trim());
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -377,7 +364,6 @@ export async function startMcpOAuthAuthorization(options: {
   }
   const baseUrl = parsed.origin;
   const resource = `${baseUrl}/mcp`;
-  const clientLabel = options.clientLabel ?? "T3 Office";
 
   let authEndpoint = `${baseUrl}/oauth/mcp/authorize`;
   let tokenEndpoint = `${baseUrl}/oauth/mcp/token`;
@@ -407,7 +393,7 @@ export async function startMcpOAuthAuthorization(options: {
       "User-Agent": T3_OAUTH_USER_AGENT,
     },
     body: JSON.stringify({
-      client_name: clientLabel,
+      client_name: options.clientLabel,
       redirect_uris: [options.redirectUri],
       grant_types: ["authorization_code"],
       response_types: ["code"],
@@ -480,26 +466,11 @@ export async function exchangeMcpOAuthCode(options: {
   }
   const accessToken = tokenParsed.data.access_token;
 
-  let suggestedName: string | null = null;
-  try {
-    const metaRes = await fetch(`${flow.baseUrl}/.well-known/t3/environment`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "User-Agent": T3_OAUTH_USER_AGENT,
-        Accept: "application/json",
-      },
-    });
-    if (metaRes.ok) {
-      const meta = (await metaRes.json()) as Record<string, unknown>;
-      if (typeof meta.label === "string" && meta.label.trim().length > 0) {
-        suggestedName = meta.label.trim();
-      } else if (typeof meta.name === "string" && meta.name.trim().length > 0) {
-        suggestedName = meta.name.trim();
-      }
-    }
-  } catch {
-    suggestedName = null;
-  }
+  const suggestedName = await readEnvironmentName(flow.baseUrl, {
+    Authorization: `Bearer ${accessToken}`,
+    "User-Agent": T3_OAUTH_USER_AGENT,
+    Accept: "application/json",
+  });
 
   return {
     baseUrl: flow.baseUrl,

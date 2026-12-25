@@ -1,7 +1,6 @@
 import {
   type Ask,
   type AskAnswers,
-  createStandSummary,
   type OpenPage,
   type T3HostMode,
   type T3HostSummary,
@@ -25,13 +24,25 @@ import {
   type DeviceScreenshotParams,
   type DeviceStreamParams,
 } from "./deviceHubClient.ts";
-import { T3McpClient } from "./mcpClient.ts";
+import { type McpToolInfo, T3McpClient } from "./mcpClient.ts";
 import type { T3HttpResponse, T3Transport } from "./transport.ts";
 import {
   type ActiveVoiceStream,
   type LiveVoiceCallbacks,
   T3VoiceClient,
 } from "./voiceClient.ts";
+
+export interface LaunchThreadOptions {
+  projectId?: string | null;
+  title: string;
+  message?: string;
+  attachments?: readonly UploadAttachmentInput[];
+  scratch?: boolean;
+  worktree?: boolean;
+  modelSelection?: T3ModelSelection;
+  runtimeMode?: T3RuntimeMode;
+  interactionMode?: T3InteractionMode;
+}
 
 export interface T3HostAdapter {
   readonly id: string;
@@ -55,30 +66,14 @@ export interface T3HostAdapter {
     mode: T3SendMode,
     attachments?: readonly UploadAttachmentInput[],
   ): Promise<void>;
-  launchThread(options: {
-    projectId?: string | null;
-    title: string;
-    message?: string;
-    attachments?: readonly UploadAttachmentInput[];
-    scratch?: boolean;
-    worktree?: boolean;
-    modelSelection?: T3ModelSelection;
-    runtimeMode?: T3RuntimeMode;
-    interactionMode?: T3InteractionMode;
-  }): Promise<string>;
+  launchThread(options: LaunchThreadOptions): Promise<string>;
   listAsks(threadId: string): Promise<readonly Ask[]>;
   answerAsk(threadId: string, askId: string, answers: AskAnswers): Promise<void>;
   configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void>;
   settleThread(threadId: string): Promise<void>;
   archiveThread(threadId: string): Promise<void>;
   unarchiveThread(threadId: string): Promise<void>;
-  listMcpTools?(): Promise<
-    Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }>
-  >;
+  listMcpTools?(): Promise<McpToolInfo[]>;
   callMcpTool?(name: string, args: Record<string, unknown>): Promise<unknown>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
@@ -129,7 +124,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     const rpc = new T3Rpc(options.transport);
     this.#assets = new T3AssetClient(rpc);
     this.#preview = new T3PreviewClient(options.transport, rpc);
-    this.#deviceHub = new T3DeviceHubClient(options.transport, options.transport.baseUrl);
+    this.#deviceHub = new T3DeviceHubClient(options.transport);
   }
 
   async #readProjects(): Promise<T3Project[]> {
@@ -152,51 +147,34 @@ export class LiveT3HostAdapter implements T3HostAdapter {
       this.#localSpeechReady = voiceCaps.localReady;
       this.#ttsAvailable = voiceCaps.ttsAvailable;
       const threads = await this.#mcp.listThreads(projects);
-      return {
-        summary: {
-          id: this.id,
-          name: this.name,
-          ownerName: this.ownerName,
-          mode: this.mode,
-          connected: true,
-          enabled: true,
-          speechAvailable: this.#speechAvailable,
-          localSpeechReady: this.#localSpeechReady,
-          ttsAvailable: this.#ttsAvailable,
-          projects,
-          providers,
-          threadsCount: threads.length,
-          lastError: null,
-        },
-        threads,
-      };
+      return { summary: this.#summarize(threads.length, null), threads };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return {
-        summary: {
-          id: this.id,
-          name: this.name,
-          ownerName: this.ownerName,
-          mode: this.mode,
-          connected: false,
-          enabled: true,
-          speechAvailable: this.#speechAvailable,
-          localSpeechReady: this.#localSpeechReady,
-          ttsAvailable: this.#ttsAvailable,
-          projects: this.#projects,
-          providers: this.#providers,
-          threadsCount: 0,
-          lastError: message,
-        },
-        threads: [],
-      };
+      return { summary: this.#summarize(0, err instanceof Error ? err.message : String(err)), threads: [] };
     }
+  }
+
+  #summarize(threadsCount: number, lastError: string | null): T3HostSummary {
+    return {
+      id: this.id,
+      name: this.name,
+      ownerName: this.ownerName,
+      mode: this.mode,
+      connected: lastError === null,
+      enabled: true,
+      speechAvailable: this.#speechAvailable,
+      localSpeechReady: this.#localSpeechReady,
+      ttsAvailable: this.#ttsAvailable,
+      projects: this.#projects,
+      providers: this.#providers,
+      threadsCount,
+      lastError,
+    };
   }
 
   async readThread(threadId: string): Promise<T3ReadThreadResult> {
     this.listPages(threadId).catch(() => this.#pageCounts.delete(threadId));
     const thread = await this.#mcp.readThread(threadId);
-    return { ...thread, standSummary: createStandSummary({ ...thread.standSummary, browserTabCount: this.#pageCounts.get(threadId) ?? 0 }) };
+    return { ...thread, standSummary: { ...thread.standSummary, browserTabCount: this.#pageCounts.get(threadId) ?? 0 } };
   }
 
   async listPages(threadId: string): Promise<OpenPage[]> {
@@ -225,17 +203,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     return this.#mcp.sendMessage(threadId, text, mode, attachments);
   }
 
-  launchThread(options: {
-    projectId?: string | null;
-    title: string;
-    message?: string;
-    attachments?: readonly UploadAttachmentInput[];
-    scratch?: boolean;
-    worktree?: boolean;
-    modelSelection?: T3ModelSelection;
-    runtimeMode?: T3RuntimeMode;
-    interactionMode?: T3InteractionMode;
-  }): Promise<string> {
+  launchThread(options: LaunchThreadOptions): Promise<string> {
     return this.#mcp.launchThread(options);
   }
 
@@ -263,13 +231,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     return this.#mcp.unarchiveThread(threadId);
   }
 
-  listMcpTools(): Promise<
-    Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }>
-  > {
+  listMcpTools(): Promise<McpToolInfo[]> {
     return this.#mcp.listTools();
   }
 

@@ -16,7 +16,7 @@ const isFine = (status: number): boolean => status >= 200 && status < 300;
 export async function mintTicket(transport: T3Transport, use: "rpc" | "media"): Promise<string> {
   const own = await transport.request("POST", `/api/auth/websocket-ticket/${use}`, {});
   const { status, body } = isFine(own.status) ? own : await transport.request("POST", "/api/auth/websocket-ticket", {});
-  if (!isFine(status)) throw new Error(`T3 gave no ${use} ticket (${status})`);
+  if (!isFine(status)) throw new Error(`Failed to mint T3 ${use} ticket (${status})`);
   return TicketSchema.parse(JSON.parse(new TextDecoder().decode(body))).ticket;
 }
 

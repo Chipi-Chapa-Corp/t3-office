@@ -2,6 +2,12 @@ import type { FurnitureKind, PlacedFurniture } from "./office.ts";
 
 export const TOWN_SEAT = "seat:";
 const MEETING_CHAIRS = [[0, 17.75], [18.1, -16.8], [-18.1, -16.8]] as const;
+const SEATS: Partial<Record<FurnitureKind, readonly (readonly [number, number])[]>> = {
+  sofa: [[-17.5, 4.75], [0, 4.75], [17.5, 4.75]],
+  lounge_bench: [[-12.4, 3], [12.4, 3]],
+  armchair: [[0, 4.5]],
+  beanbag: [[0, 2.5]],
+};
 
 export function isTownSeat(id: string): boolean {
   return id.startsWith(TOWN_SEAT);
@@ -31,18 +37,6 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
     y: item.y - localX * sin + localY * cos,
   });
 
-  if (item.kind === "sofa") {
-    return [-17.5, 0, 17.5].map((lx, slot) => {
-      const p = toWorldOffset(lx, 4.75);
-      return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
-    });
-  }
-  if (item.kind === "lounge_bench") {
-    return [-12.4, 12.4].map((lx, slot) => {
-      const p = toWorldOffset(lx, 3);
-      return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
-    });
-  }
   if (item.kind === "meeting_table") {
     const center = toWorldOffset(0, -5);
     return MEETING_CHAIRS.map(([lx, ly], slot) => {
@@ -51,13 +45,8 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
       return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
     });
   }
-  if (item.kind === "armchair") {
-    const p = toWorldOffset(0, 4.5);
-    return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
-  }
-  if (item.kind === "beanbag") {
-    const p = toWorldOffset(0, 2.5);
-    return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
-  }
-  return [];
+  return (SEATS[item.kind] ?? []).map(([lx, ly], slot) => {
+    const p = toWorldOffset(lx, ly);
+    return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
+  });
 }
