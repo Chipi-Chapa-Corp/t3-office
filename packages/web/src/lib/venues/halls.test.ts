@@ -126,9 +126,9 @@ describe("a hall larger than a shop", () => {
     const shops = new Shops([house], []);
     const living = moveIn({ lights: [{ at: [0, 3, -8], color: 0xffd296, reach: 9, strength: 3 }] });
     const { x, z } = toWorldSpot(hall, 0, 12);
-    expect(shops.lampsNear(x, z)).toEqual([]);
+    expect(shops.lampsNear(x, z, 0)).toEqual([]);
     vi.spyOn(shops.venues, "livingIn").mockReturnValue(living);
-    expect(shops.lampsNear(x, z)).toEqual(living.lamps);
+    expect(shops.lampsNear(x, z, 0)).toEqual(living.lamps);
     expect(living.lamps).toHaveLength(1);
     living.dispose();
   });

@@ -48,7 +48,7 @@ export function potSpec(id: string): ThingSpec {
   const carved = shapeOf(clayIn(id));
   const over = turnedOver(carved);
   const spec: ThingSpec = {
-    ...smallThing(POT, carved, { name: "Pot", material: "china" }, [1, 1, 1], 0xffffff),
+    ...smallThing(POT, carved, { name: "Pot", material: "china" }, [1, 1, 1], 0xffffff, 0xffffff),
     looks: lookOfPot,
     titled: titleOfPot,
     isGift: true,

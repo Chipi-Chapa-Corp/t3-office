@@ -890,12 +890,12 @@ describe("T3 Office MCP endpoint", () => {
   it("sounds the gong for everybody when a known person's agent announces a release, once an hour", async () => {
     const token = "tok-olga";
     const laptop = await startMockT3Host({ owner: "Olga", token, projectId: "proj-olga", projectName: "Scratch", threadId: "thr-olga", threadTitle: "Work" });
-    cleanups.push(() => laptop.close());
+    onTestFinished(() => laptop.close());
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const join = async (name: string) => {
       const socket = await TestSocket.connect(office.port);
-      cleanups.push(() => socket.close());
+      onTestFinished(() => socket.close());
       socket.send({ type: "join", name });
       return { socket, welcome: await socket.waitFor("welcome") };
     };

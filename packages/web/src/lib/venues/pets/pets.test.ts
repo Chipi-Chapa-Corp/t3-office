@@ -2,6 +2,7 @@ import type { Bench } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Vec } from "../../world/sculptor.ts";
+import { stubRoom } from "../testing/stubRoom.ts";
 import type { Deed, Guest, LiveRoom, Moment } from "../venue.ts";
 import { birdAt, FEATHERS } from "./birds.ts";
 import { chanceOf, dayOf, type Note } from "./clockwork.ts";
@@ -193,27 +194,15 @@ class Visit {
   readonly #running: ReturnType<typeof venue.run>;
 
   constructor() {
-    const ignore = () => undefined;
     const room: LiveRoom = {
-      room: { halfWidth: 5, back: -12, front: 0, height: 4.2, deep: 0.5, doorX: 0, paint: 0, seed: 1, parts: [{ x0: -5, x1: 5, z0: -12, z1: 0 }] },
-      isTaken: () => false,
-      inWorld: new THREE.Matrix4(),
+      ...stubRoom({ halfWidth: 5, back: -12, front: 0, height: 4.2, deep: 0.5, doorX: 0, paint: 0, seed: 1, parts: [{ x0: -5, x1: 5, z0: -12, z1: 0 }] }),
       notes: {
         read: (name) => this.benches.get(name) ?? null,
         write: (id, work) => (work === "" ? this.benches.delete(id) : this.benches.set(id, { id, work, by: "ann", at: this.clock * 1000 })),
       },
-      move: ignore,
       pose: (name, place) => this.posed.set(name, new THREE.Vector3().setFromMatrixPosition(place)),
-      sculpt: () => ignore,
-      signal: ignore,
       show: (name, isShown) => this.shown.set(name, isShown),
-      shine: ignore,
-      play: ignore,
       offer: (deed) => this.deeds.push(deed),
-      bend: ignore,
-      direct: ignore,
-      hang: ignore,
-      inRoom: ({ x, y, z }) => [x, y, z],
     };
     this.#running = venue.run(room);
   }
