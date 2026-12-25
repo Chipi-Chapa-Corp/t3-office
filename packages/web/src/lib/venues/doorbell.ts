@@ -2,7 +2,8 @@ import type * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { KNOCKING, LATCH } from "../homes/fittings/rings.ts";
 import { type Stance, toWorldSpot } from "../world/plan.ts";
-import { ARM, type LivingVenue, type VenueFrame } from "./livingVenue.ts";
+import { ARM } from "./atHand.ts";
+import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
 import type { Threshold } from "./premises.ts";
 import type { Deed, Ring } from "./venue.ts";
 

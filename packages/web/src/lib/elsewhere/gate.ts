@@ -61,8 +61,8 @@ export class ElsewhereGate {
     return elsewhere?.place === where?.place && elsewhere?.copy === where?.copy;
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingElsewhere["deedNear"]> | ReturnType<Churchyard["deedNear"]> {
-    return this.isAway ? (this.living?.deedNear(feet, facing) ?? null) : (this.#beyond?.churchyard.deedNear() ?? null);
+  deedNear(...near: Parameters<LivingElsewhere["deedNear"]>): ReturnType<LivingElsewhere["deedNear"]> | ReturnType<Churchyard["deedNear"]> {
+    return this.isAway ? (this.living?.deedNear(...near) ?? null) : (this.#beyond?.churchyard.deedNear() ?? null);
   }
 
   prepare(place: string): void {

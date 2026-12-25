@@ -158,7 +158,7 @@ describe.each([
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
           home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate, things });
           for (const at of [...missed.values()]) {
-            const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
+            const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z), { missOf: () => Infinity });
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));
           }
         }

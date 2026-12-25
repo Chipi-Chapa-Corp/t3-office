@@ -22,6 +22,8 @@ import { behindWalls, RoomAir } from "../world/roomLight.ts";
 import { Site } from "../world/site.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { wrapTown } from "../world/townMesh.ts";
+import type { Gaze } from "../world/viewpoint.ts";
+import { findAtHand } from "./atHand.ts";
 import { glazeRoom } from "./panes.ts";
 import { isInside } from "./premises.ts";
 import type { Deed, Errand, Furnishing, Guest, LiveRoom, Moment, Piece, Resident, Ring, Room, Running } from "./venue.ts";
@@ -29,9 +31,7 @@ import type { OpenVenue } from "./venuePackage.ts";
 import { type Spot, Ways } from "./ways.ts";
 
 const CARRIES = 14;
-export const ARM = 1.3;
-const REACHES = { down: 0.3, up: 2.2 } as const;
-const TURNING_ROUND = 0.3;
+const STOOPS = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
 const BOARDS = 0x8a6a4c;
@@ -244,17 +244,10 @@ export class LivingVenue {
     this.#rung = [];
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
+  deedNear(feet: THREE.Vector3, facing: number, gaze: Gaze): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
     if (!this.holds(feet)) return null;
-    const [across, up, out] = this.#inRoom(feet);
-    const ahead = facing - this.#stance.rotY;
-    const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
-    const isAtHand = (deed: Deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up;
-    const effort = (deed: Deed) => away(deed) + TURNING_ROUND * (1 - Math.cos(Math.atan2(deed.at[0] - across, deed.at[2] - out) - ahead));
-    const nearest = this.#deeds.filter(isAtHand).toSorted((a, b) => effort(a) - effort(b))[0];
-    if (!nearest) return null;
-    const { x: worldX, y, z: worldZ } = this.#toWorld(nearest.at);
-    return { ...nearest, away: away(nearest), hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
+    const nearest = findAtHand(this.#deeds, { feet: this.#inRoom(feet), ahead: facing - this.#stance.rotY, stoops: STOOPS, toWorld: (at) => this.#toWorld(at) }, gaze);
+    return nearest && { ...nearest, hint: { at: nearest.spot, keys: [["E", nearest.verb]] } };
   }
 
   hintInSeat(id: string): ThingHint | null {

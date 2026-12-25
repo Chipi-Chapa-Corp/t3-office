@@ -53,7 +53,22 @@ export const OFFERINGS: readonly Offering[] = [
 
 const spotOf = ({ at: [x, , z] }: ThingHint) => ({ x, z });
 
+function findSeen(around: Surroundings): Offer | null {
+  const { viewpoint, self, aimed } = around;
+  if (!viewpoint.isFirstPerson || self.sittingOnId) return null;
+  const inHands = offerThing({ ...around, rivalDistance: 0 });
+  if (inHands?.press) return inHands.shines ? inHands : null;
+  const seen = OFFERINGS.flatMap((offering) => {
+    const offer = offering === offerThing ? null : offering(around);
+    const miss = offer?.press && offer.label ? viewpoint.missOf(offer.label.at) : Infinity;
+    return offer && miss < Infinity ? [{ offer, miss }] : [];
+  });
+  return seen.toSorted((a, b) => a.miss - b.miss)[0]?.offer ?? aimed;
+}
+
 export function* offersAround(around: Surroundings): Generator<Offer> {
+  const seen = findSeen(around);
+  if (seen) yield seen;
   for (const offering of OFFERINGS) {
     const offer = offering(around);
     if (offer && (around.self.sittingOnId || !offer.label || around.viewpoint.isAhead(spotOf(offer.label)))) yield offer;
