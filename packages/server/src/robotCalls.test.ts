@@ -1,6 +1,6 @@
 import type { Ask, AskAnswers, AvatarState } from "@t3-office/protocol";
 import { buildOfficeNavGrid, isNavPointWalkable } from "@t3-office/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { findSpotBeside } from "./besidePerson.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { startOfficeServer } from "./index.ts";
@@ -327,20 +327,10 @@ describe("the place a visiting robot takes", () => {
 });
 
 describe("an office where a robot calls", () => {
-  const cleanups: Array<() => Promise<void> | void> = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-
   it("tells everybody who is called, but only the owner what about, and takes the answer from nobody else", async () => {
     const office = await startOfficeServer({ port: 0, demoMode: true });
-    cleanups.push(() => office.close());
-    const join = async (name: string) => {
-      const socket = await TestSocket.connect(office.port);
-      cleanups.push(() => socket.close());
-      socket.send({ type: "join", name });
-      return { socket, welcome: await socket.waitFor("welcome") };
-    };
+    onTestFinished(() => office.close());
+    const join = (name: string) => TestSocket.join(office.port, name);
     const owner = await join("Sandbox");
     const guest = await join("Guest");
     const [host] = owner.welcome.hosts;

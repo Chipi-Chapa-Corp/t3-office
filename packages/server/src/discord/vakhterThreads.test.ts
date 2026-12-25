@@ -2,8 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
-import type { T3HostSummary, T3Message } from "@t3-office/protocol";
+import type { T3Message } from "@t3-office/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { summaryOf } from "./callSimulator.ts";
 import { VakhterSession } from "./vakhterSession.ts";
 
 const TITLE = "Вахтёр — Chelokot";
@@ -131,21 +132,7 @@ describe("one Вахтёр chat per host", () => {
   });
 
   const startOffice = (): VakhterSession => {
-    const summary: T3HostSummary = {
-      id: "host-1",
-      name: "laptop",
-      ownerName: "Chelokot",
-      mode: "direct",
-      connected: true,
-      enabled: true,
-      speechAvailable: false,
-      localSpeechReady: false,
-      ttsAvailable: false,
-      projects: [],
-      providers: [],
-      threadsCount: 0,
-      lastError: null,
-    };
+    const summary = summaryOf("Chelokot", { id: "host-1", ttsAvailable: false });
     const session = new VakhterSession({
       enabled: true,
       hosts: { getHostSummaries: () => [summary], getAdapter: () => t3.adapter, getAllRawThreads: () => [] },

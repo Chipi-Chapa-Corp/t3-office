@@ -1,31 +1,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
 
-const cleanups: (() => unknown)[] = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-async function join(port: number, name: string, resumeMinigamesFrom?: number) {
-  const socket = await TestSocket.connect(port);
-  cleanups.push(() => socket.close());
-  socket.send({ type: "join", name, externalUserId: name, resumeMinigamesFrom });
-  return { socket, welcome: await socket.waitFor("welcome") };
-}
+const join = (port: number, name: string, resumeMinigamesFrom?: number) =>
+  TestSocket.join(port, name, { externalUserId: name, resumeMinigamesFrom });
 
 it("delivers every game message exactly once across a server replacement", async () => {
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-"));
-  cleanups.push(() => fs.rmSync(stateDir, { recursive: true, force: true }));
+  onTestFinished(() => fs.rmSync(stateDir, { recursive: true, force: true }));
   const start = async () => {
     const office = await startOfficeServer({ port: 0, stateFile: path.join(stateDir, "hosts.json") });
     let closing: Promise<void> | null = null;
     const close = () => (closing ??= office.close({ stayInVoiceChannel: true }));
-    cleanups.push(close);
+    onTestFinished(close);
     return { port: office.port, close };
   };
 

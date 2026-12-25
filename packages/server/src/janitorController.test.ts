@@ -1,26 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { GraffitiStroke, PlacedFurniture, T3ThreadSummary } from "@t3-office/protocol";
+import type { GraffitiStroke, PlacedFurniture } from "@t3-office/protocol";
 import { buildOfficeLayout } from "./layout.ts";
 import { JanitorController } from "./janitorController.ts";
-
-function makeStroke(id: string, gx: number, gy: number): GraffitiStroke {
-  return {
-    id,
-    authorId: "u1",
-    authorName: "Krico",
-    color: "#ef4444",
-    radius: 0.08,
-    surface: "floor",
-    nx: 0,
-    ny: 1,
-    nz: 0,
-    points: [
-      { x: gx * 0.04, y: 0.01, z: gy * 0.04 },
-      { x: (gx + 4) * 0.04, y: 0.01, z: gy * 0.04 },
-    ],
-    timestamp: Date.now(),
-  };
-}
+import { makeStroke, roomThread } from "./janitorFixtures.ts";
 
 function makeEraser(strokes: GraffitiStroke[]) {
   return (x: number, y: number, radius: number): number => {
@@ -43,21 +25,7 @@ function makeEraser(strokes: GraffitiStroke[]) {
 
 describe("JanitorController", () => {
   it("sleeps 10s on bed, grabs entryway mop, patrols rooms, erases graffiti, returns mop, and sleeps again", () => {
-    const thread: T3ThreadSummary = {
-      id: "t-1",
-      hostId: "h-1",
-      projectId: "p-1",
-      title: "Alpha Room",
-      projectName: "demo",
-      model: null,
-      provider: null,
-      branch: null,
-      updatedAt: new Date().toISOString(),
-      lastActivity: null,
-      status: "idle",
-      subagents: [],
-    };
-    const layout = buildOfficeLayout([thread]);
+    const layout = buildOfficeLayout([roomThread("Alpha Room", 0)]);
     expect(layout.janitorRoom).toBeDefined();
     const room = layout.rooms[0]!;
 
@@ -157,21 +125,7 @@ describe("JanitorController", () => {
   });
 
   it("opportunistically cleans graffiti spotted in the current room/hallway along the way before continuing to a distant target room", () => {
-    const thread: T3ThreadSummary = {
-      id: "t-1",
-      hostId: "h-1",
-      projectId: "p-1",
-      title: "Far Room",
-      projectName: "demo",
-      model: null,
-      provider: null,
-      branch: null,
-      updatedAt: new Date().toISOString(),
-      lastActivity: null,
-      status: "idle",
-      subagents: [],
-    };
-    const layout = buildOfficeLayout([thread]);
+    const layout = buildOfficeLayout([roomThread("Far Room", 0)]);
     const room = layout.rooms[0]!;
     const hall = layout.hallwayRect;
 

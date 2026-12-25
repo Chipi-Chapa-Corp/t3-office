@@ -1,3 +1,4 @@
+import { onTestFinished } from "vitest";
 import WebSocket from "ws";
 import { ServerMessageSchema, type ClientMessage, type ServerMessage } from "@t3-office/protocol";
 
@@ -27,8 +28,19 @@ export class TestSocket {
     });
   }
 
+  static async join(port: number, name: string, more: Partial<Extract<ClientMessage, { type: "join" }>> = {}) {
+    const socket = await TestSocket.connect(port);
+    onTestFinished(() => socket.close());
+    socket.send({ type: "join", name, ...more });
+    return { socket, welcome: await socket.waitFor("welcome") };
+  }
+
   send(msg: ClientMessage): void {
     this.#ws.send(JSON.stringify(msg));
+  }
+
+  sendBinary(bytes: Uint8Array): void {
+    this.#ws.send(bytes);
   }
 
   async waitFor<T extends ServerMessage["type"]>(

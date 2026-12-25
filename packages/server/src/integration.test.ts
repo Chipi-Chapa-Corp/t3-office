@@ -1,10 +1,11 @@
 import http from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
-import WebSocket, { WebSocketServer } from "ws";
-import { ServerMessageSchema, type ClientMessage, type ServerMessage } from "@t3-office/protocol";
+import { json, text } from "node:stream/consumers";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { WebSocketServer } from "ws";
 import { T3OfficeConnector } from "@t3-office/connector";
 import { startOfficeServer } from "./index.ts";
 import { OFFICE_BRIEFING } from "./officeBriefing.ts";
+import { TestSocket } from "./testSocket.ts";
 
 interface FakeT3Server {
   readonly port: number;
@@ -53,44 +54,43 @@ async function startFakeT3Server(
     },
   ];
 
-  const server = http.createServer((req, res) => {
+  const respond = (res: http.ServerResponse, body: unknown, status = 200) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
 
     if (url.pathname === "/oauth/token" && req.method === "POST") {
-      const chunks: Buffer[] = [];
-      req.on("data", (c) => chunks.push(c as Buffer));
-      req.on("end", () => {
-        const params = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
-        if (params.get("subject_token") === `pair-${label}`) {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(
-            JSON.stringify({
-              access_token: token,
-              issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
-              token_type: "Bearer",
-              expires_in: 3600,
-              scope: "orchestration:read orchestration:operate",
-            }),
-          );
-          return;
-        }
-        res.writeHead(401, { "Content-Type": "text/plain" });
-        res.end("Invalid bootstrap token");
-      });
+      const params = new URLSearchParams(await text(req));
+      if (params.get("subject_token") === `pair-${label}`) {
+        respond(res, {
+          access_token: token,
+          issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          scope: "orchestration:read orchestration:operate",
+        });
+        return;
+      }
+      res.writeHead(401, { "Content-Type": "text/plain" });
+      res.end("Invalid bootstrap token");
       return;
     }
 
     if (url.pathname === "/oauth/mcp/register" && req.method === "POST") {
-      res.writeHead(201, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
+      respond(
+        res,
+        {
           client_id: `client-${label}`,
           client_name: "T3 Office",
           redirect_uris: ["http://127.0.0.1/callback"],
           grant_types: ["authorization_code"],
           response_types: ["code"],
           token_endpoint_auth_method: "none",
-        }),
+        },
+        201,
       );
       return;
     }
@@ -101,16 +101,13 @@ async function startFakeT3Server(
         res.end();
         return;
       }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
-          clientName: "T3 Office",
-          redirectHost: "127.0.0.1",
-          environmentHost: "127.0.0.1",
-          csrfToken: `csrf-${label}`,
-          oneClickAccess: ["read-only", "full-access"],
-        }),
-      );
+      respond(res, {
+        clientName: "T3 Office",
+        redirectHost: "127.0.0.1",
+        environmentHost: "127.0.0.1",
+        csrfToken: `csrf-${label}`,
+        oneClickAccess: ["read-only", "full-access"],
+      });
       return;
     }
 
@@ -120,66 +117,47 @@ async function startFakeT3Server(
         res.end();
         return;
       }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
-          redirectTo: `http://127.0.0.1/callback?code=authcode-${label}&state=ok`,
-        }),
-      );
+      respond(res, { redirectTo: `http://127.0.0.1/callback?code=authcode-${label}&state=ok` });
       return;
     }
 
     if (url.pathname === "/oauth/mcp/token" && req.method === "POST") {
-      const chunks: Buffer[] = [];
-      req.on("data", (c) => chunks.push(c as Buffer));
-      req.on("end", () => {
-        const params = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
-        if (params.get("code") === `authcode-${label}`) {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ access_token: mcpToken, token_type: "Bearer" }));
-          return;
-        }
-        res.writeHead(400);
-        res.end();
-      });
+      const params = new URLSearchParams(await text(req));
+      if (params.get("code") === `authcode-${label}`) {
+        respond(res, { access_token: mcpToken, token_type: "Bearer" });
+        return;
+      }
+      res.writeHead(400);
+      res.end();
       return;
     }
 
     const expectedToken = url.pathname === "/mcp" ? mcpToken : token;
     const auth = req.headers.authorization;
     if (auth !== `Bearer ${expectedToken}`) {
-      res.writeHead(401, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
+      respond(
+        res,
+        {
           error: url.pathname === "/mcp" ? "invalid_mcp_credential" : "unauthorized",
           message: "A valid T3 Code MCP credential is required.",
-        }),
+        },
+        401,
       );
       return;
     }
 
     if (url.pathname === "/.well-known/t3/environment") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ label: `${label} Auto-Detected T3` }));
+      respond(res, { label: `${label} Auto-Detected T3` });
       return;
     }
 
     if (url.pathname === "/api/voice/status") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
-          supported: true,
-          state: "ready",
-          supportsStreaming: true,
-          supportsStreamPcm16: true,
-        }),
-      );
+      respond(res, { supported: true, state: "ready", supportsStreaming: true, supportsStreamPcm16: true });
       return;
     }
 
     if (url.pathname === "/api/voice/cloud/keys") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ openai: false }));
+      respond(res, { openai: false });
       return;
     }
 
@@ -190,25 +168,19 @@ async function startFakeT3Server(
     }
 
     if (url.pathname === "/api/auth/websocket-ticket/media" && req.method === "POST") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ticket: `ticket-${label}` }));
+      respond(res, { ticket: `ticket-${label}` });
       return;
     }
 
     if (url.pathname === "/api/auth/websocket-ticket/rpc" && req.method === "POST") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ticket: `rpc-${label}` }));
+      respond(res, { ticket: `rpc-${label}` });
       return;
     }
 
     if (url.pathname.startsWith("/api/uploads/") && req.method === "POST") {
-      const chunks: Buffer[] = [];
-      req.on("data", (c) => chunks.push(c as Buffer));
-      req.on("end", () => {
-        uploads.set(url.pathname.slice("/api/uploads/".length), Buffer.concat(chunks).toString());
-        res.writeHead(200);
-        res.end();
-      });
+      uploads.set(url.pathname.slice("/api/uploads/".length), await text(req));
+      res.writeHead(200);
+      res.end();
       return;
     }
 
@@ -241,157 +213,152 @@ async function startFakeT3Server(
     }
 
     if (url.pathname === "/mcp" && req.method === "POST") {
-      const chunks: Buffer[] = [];
-      req.on("data", (c) => chunks.push(c as Buffer));
-      req.on("end", () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
-          id: number;
-          method: string;
-          params?: { name?: string; arguments?: Record<string, unknown> };
-        };
-        let result: unknown = {};
-        if (body.method === "initialize") {
-          result = { protocolVersion: "2025-03-26", capabilities: {} };
-        } else if (body.method === "tools/call") {
-          const tool = body.params?.name;
-          const args = body.params?.arguments ?? {};
-          if (tool === "t3_project_list") {
+      const body = (await json(req)) as {
+        id: number;
+        method: string;
+        params?: { name?: string; arguments?: Record<string, unknown> };
+      };
+      let result: unknown = {};
+      if (body.method === "initialize") {
+        result = { protocolVersion: "2025-03-26", capabilities: {} };
+      } else if (body.method === "tools/call") {
+        const tool = body.params?.name;
+        const args = body.params?.arguments ?? {};
+        if (tool === "t3_project_list") {
+          result = {
+            structuredContent: {
+              projects: [{ id: `${label}-proj`, name: `${label}-repo`, path: `/tmp/${label}` }],
+            },
+          };
+        } else if (tool === "t3_thread_list") {
+          result = { structuredContent: { threads } };
+        } else if (tool === "t3_thread_read") {
+          if (args.view === "activity") {
             result = {
               structuredContent: {
-                projects: [{ id: `${label}-proj`, name: `${label}-repo`, path: `/tmp/${label}` }],
-              },
-            };
-          } else if (tool === "t3_thread_list") {
-            result = { structuredContent: { threads } };
-          } else if (tool === "t3_thread_read") {
-            if (args.view === "activity") {
-              result = {
-                structuredContent: {
-                  thread: {
-                    status: "running",
-                    activeRunId: "run-1",
-                  },
-                  items: [
-                    {
-                      itemId: "act-1",
-                      runId: "run-1",
-                      type: "reasoning",
-                      status: "completed",
-                      title: null,
-                      text: "Inspecting auth middleware before patching",
-                      updatedAt: "2026-12-13T18:00:05Z",
-                    },
-                    {
-                      itemId: "act-2",
-                      runId: "run-1",
-                      type: "file_change",
-                      status: "completed",
-                      title: "Changed files",
-                      text: "/tmp/repo/src/auth.ts\n--- a/src/auth.ts",
-                      updatedAt: "2026-12-13T18:00:06Z",
-                    },
-                  ],
+                thread: {
+                  status: "running",
+                  activeRunId: "run-1",
                 },
-              };
-            } else {
-              result = {
-                structuredContent: {
-                  thread: { status: "running", activeRunId: "run-1" },
-                  items: [
-                    {
-                      itemId: "msg-empty",
-                      type: "user_message",
-                      text: "   ",
-                      updatedAt: "2026-12-13T17:59:58Z",
-                    },
-                    {
-                      itemId: "msg-0",
-                      type: "user_message",
-                      text: launches.find((l) => l.threadId === args.threadId)?.message ?? "Check auth",
-                      updatedAt: new Date().toISOString(),
-                    },
-                    {
-                      itemId: "msg-1",
-                      type: "assistant_message",
-                      author: "Agent",
-                      text: `Hello from ${String(args.threadId)}`,
-                      createdAt: "2026-12-13T18:00:00Z",
-                      attachments: [
-                        {
-                          id: "img-1",
-                          name: "preview.png",
-                          mimeType: "image/png",
-                          url: "/api/attachments/img-1",
-                        },
-                      ],
-                    },
-                  ],
-                },
-              };
-            }
-          } else if (tool === "t3_thread_send") {
-            const isWorking = threads.find((t) => t.id === args.threadId)?.status === "running";
-            const turnJustEnded = args.message === "[Alice]: Steer idle fallback";
-            if (args.mode === "steer" && (!isWorking || turnJustEnded)) {
-              result = {
-                isError: true,
-                content: [{ type: "text", text: "Cannot steer idle thread" }],
-              };
-            } else {
-              receivedMessages.push({
-                threadId: String(args.threadId),
-                message: String(args.message),
-                mode: String(args.mode),
-              });
-              const delivery = !isWorking ? "started" : args.mode === "queue" ? "queued" : "steered";
-              result = { structuredContent: { ok: true, delivery } };
-            }
-          } else if (tool === "t3_attachment_prepare_upload") {
-            const attachmentId = `upload-${uploads.size + 1}`;
-            result = { structuredContent: { attachmentId, uploadUrl: `/api/uploads/${attachmentId}` } };
-          } else if (tool === "t3_thread_send_attachments") {
-            recordDeliveredFiles(String(args.threadId), args.attachments);
-            result = { structuredContent: { ok: true } };
-          } else if (tool === "t3_thread_launch") {
-            const newId = `${label}-launched-${launches.length + 1}`;
-            launches.push({ ...args, threadId: newId });
-            recordDeliveredFiles(newId, args.attachments);
-            threads.push({
-              id: newId,
-              projectId: `${label}-proj`,
-              projectName: `${label}-repo`,
-              title: String(args.title),
-              status: "idle",
-              updatedAt: new Date().toISOString(),
-            });
-            result = { structuredContent: { threadId: newId } };
-          } else if (tool === "t3_thread_organize") {
-            const targetId = typeof args.threadId === "string" ? args.threadId : "";
-            if (args.action === "settle" && options?.rejectSettleIds?.has(targetId)) {
-              result = {
-                isError: true,
-                content: [
+                items: [
                   {
-                    type: "text",
-                    text: `Thread ${targetId} is still running. Stop it before settling.`,
+                    itemId: "act-1",
+                    runId: "run-1",
+                    type: "reasoning",
+                    status: "completed",
+                    title: null,
+                    text: "Inspecting auth middleware before patching",
+                    updatedAt: "2026-12-13T18:00:05Z",
+                  },
+                  {
+                    itemId: "act-2",
+                    runId: "run-1",
+                    type: "file_change",
+                    status: "completed",
+                    title: "Changed files",
+                    text: "/tmp/repo/src/auth.ts\n--- a/src/auth.ts",
+                    updatedAt: "2026-12-13T18:00:06Z",
                   },
                 ],
-              };
-            } else {
-              if (args.action === "settle" && targetId) {
-                settledThreads.push(targetId);
-                const idx = threads.findIndex((t) => t.id === targetId);
-                if (idx >= 0) {
-                  threads.splice(idx, 1);
-                }
+              },
+            };
+          } else {
+            result = {
+              structuredContent: {
+                thread: { status: "running", activeRunId: "run-1" },
+                items: [
+                  {
+                    itemId: "msg-empty",
+                    type: "user_message",
+                    text: "   ",
+                    updatedAt: "2026-12-13T17:59:58Z",
+                  },
+                  {
+                    itemId: "msg-0",
+                    type: "user_message",
+                    text: launches.find((l) => l.threadId === args.threadId)?.message ?? "Check auth",
+                    updatedAt: new Date().toISOString(),
+                  },
+                  {
+                    itemId: "msg-1",
+                    type: "assistant_message",
+                    author: "Agent",
+                    text: `Hello from ${String(args.threadId)}`,
+                    createdAt: "2026-12-13T18:00:00Z",
+                    attachments: [
+                      {
+                        id: "img-1",
+                        name: "preview.png",
+                        mimeType: "image/png",
+                        url: "/api/attachments/img-1",
+                      },
+                    ],
+                  },
+                ],
+              },
+            };
+          }
+        } else if (tool === "t3_thread_send") {
+          const isWorking = threads.find((t) => t.id === args.threadId)?.status === "running";
+          const turnJustEnded = args.message === "[Alice]: Steer idle fallback";
+          if (args.mode === "steer" && (!isWorking || turnJustEnded)) {
+            result = {
+              isError: true,
+              content: [{ type: "text", text: "Cannot steer idle thread" }],
+            };
+          } else {
+            receivedMessages.push({
+              threadId: String(args.threadId),
+              message: String(args.message),
+              mode: String(args.mode),
+            });
+            const delivery = !isWorking ? "started" : args.mode === "queue" ? "queued" : "steered";
+            result = { structuredContent: { ok: true, delivery } };
+          }
+        } else if (tool === "t3_attachment_prepare_upload") {
+          const attachmentId = `upload-${uploads.size + 1}`;
+          result = { structuredContent: { attachmentId, uploadUrl: `/api/uploads/${attachmentId}` } };
+        } else if (tool === "t3_thread_send_attachments") {
+          recordDeliveredFiles(String(args.threadId), args.attachments);
+          result = { structuredContent: { ok: true } };
+        } else if (tool === "t3_thread_launch") {
+          const newId = `${label}-launched-${launches.length + 1}`;
+          launches.push({ ...args, threadId: newId });
+          recordDeliveredFiles(newId, args.attachments);
+          threads.push({
+            id: newId,
+            projectId: `${label}-proj`,
+            projectName: `${label}-repo`,
+            title: String(args.title),
+            status: "idle",
+            updatedAt: new Date().toISOString(),
+          });
+          result = { structuredContent: { threadId: newId } };
+        } else if (tool === "t3_thread_organize") {
+          const targetId = typeof args.threadId === "string" ? args.threadId : "";
+          if (args.action === "settle" && options?.rejectSettleIds?.has(targetId)) {
+            result = {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: `Thread ${targetId} is still running. Stop it before settling.`,
+                },
+              ],
+            };
+          } else {
+            if (args.action === "settle" && targetId) {
+              settledThreads.push(targetId);
+              const idx = threads.findIndex((t) => t.id === targetId);
+              if (idx >= 0) {
+                threads.splice(idx, 1);
               }
-              result = { structuredContent: { ok: true } };
             }
+            result = { structuredContent: { ok: true } };
           }
         }
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
-      });
+      }
+      respond(res, { jsonrpc: "2.0", id: body.id, result });
       return;
     }
 
@@ -487,89 +454,14 @@ async function startFakeT3Server(
   };
 }
 
-class TestRoomSocket {
-  readonly #ws: WebSocket;
-  readonly #queue: ServerMessage[] = [];
-  readonly #waiters: Array<(msg: ServerMessage) => void> = [];
-
-  private constructor(ws: WebSocket) {
-    this.#ws = ws;
-    ws.on("message", (raw) => {
-      const parsed = ServerMessageSchema.parse(JSON.parse(raw.toString()));
-      const waiter = this.#waiters.shift();
-      if (waiter) {
-        waiter(parsed);
-      } else {
-        this.#queue.push(parsed);
-      }
-    });
-  }
-
-  static connect(port: number): Promise<TestRoomSocket> {
-    return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/room`);
-      ws.once("open", () => resolve(new TestRoomSocket(ws)));
-      ws.once("error", reject);
-    });
-  }
-
-  send(msg: ClientMessage): void {
-    this.#ws.send(JSON.stringify(msg));
-  }
-
-  sendBinary(bytes: Uint8Array): void {
-    this.#ws.send(bytes);
-  }
-
-  async waitFor<T extends ServerMessage["type"]>(
-    type: T,
-    predicate?: (msg: Extract<ServerMessage, { type: T }>) => boolean,
-  ): Promise<Extract<ServerMessage, { type: T }>> {
-    const deadline = Date.now() + 8000;
-    while (Date.now() < deadline) {
-      const idx = this.#queue.findIndex(
-        (m) => m.type === type && (!predicate || predicate(m as Extract<ServerMessage, { type: T }>)),
-      );
-      if (idx !== -1) {
-        return this.#queue.splice(idx, 1)[0] as Extract<ServerMessage, { type: T }>;
-      }
-      const next = await new Promise<ServerMessage>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`Timeout waiting for ${type}`)), 4000);
-        this.#waiters.push((m) => {
-          clearTimeout(timer);
-          resolve(m);
-        });
-      });
-      if (next.type === type && (!predicate || predicate(next as Extract<ServerMessage, { type: T }>))) {
-        return next as Extract<ServerMessage, { type: T }>;
-      }
-      this.#queue.push(next);
-    }
-    throw new Error(`Timed out waiting for ${type}`);
-  }
-
-  close(): void {
-    this.#ws.close();
-  }
-}
-
 describe("t3-office end-to-end integration", () => {
-  const cleanups: Array<() => Promise<void> | void> = [];
-
-  afterEach(async () => {
-    while (cleanups.length > 0) {
-      const fn = cleanups.pop()!;
-      await fn();
-    }
-  });
-
   it("connects direct & tunneled BYO-T3 hosts, routes cubicle chat, proxies images, and streams local T3 /ws/voice", async () => {
     const rejectSettleIds = new Set<string>(["alpha-main"]);
     const hostA = await startFakeT3Server("alpha", "secret-a", { rejectSettleIds });
-    cleanups.push(() => hostA.close());
+    onTestFinished(() => hostA.close());
 
     const hostB = await startFakeT3Server("beta", "secret-b");
-    cleanups.push(() => hostB.close());
+    onTestFinished(() => hostB.close());
 
     const office = await startOfficeServer({
       port: 0,
@@ -580,10 +472,10 @@ describe("t3-office end-to-end integration", () => {
       initialT3OwnerName: "Alice",
       tunnelSecret: "room-pass",
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice" });
     const welcomeA = await alice.waitFor("welcome");
 
@@ -608,7 +500,7 @@ describe("t3-office end-to-end integration", () => {
       secret: "room-pass",
     });
     connector.start();
-    cleanups.push(() => connector.stop());
+    onTestFinished(() => connector.stop());
 
     const synced = await alice.waitFor(
       "state_sync",
@@ -629,11 +521,10 @@ describe("t3-office end-to-end integration", () => {
       y: alphaCubicle.rect.y + 15,
       facing: "up",
     });
-    const moved = await alice.waitFor(
+    await alice.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.activeZoneId === alphaCubicle.id,
     );
-    expect(moved.avatar.activeZoneId).toBe(alphaCubicle.id);
 
     alice.send({
       type: "request_thread_messages",
@@ -695,8 +586,8 @@ describe("t3-office end-to-end integration", () => {
       mode: "auto",
     });
 
-    const bob = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => bob.close());
+    const bob = await TestSocket.connect(office.port);
+    onTestFinished(() => bob.close());
     bob.send({ type: "join", name: "Bob" });
     await bob.waitFor("welcome");
 
@@ -704,8 +595,7 @@ describe("t3-office end-to-end integration", () => {
     await bob.waitFor("avatar_updated", (m) => m.avatar.personalT3HostId === bobHost.id);
 
     bob.send({ type: "voice_start", zoneId: alphaCubicle.id, hostId: alphaCubicle.hostId });
-    const bobVoiceLocked = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobVoiceLocked.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     alice.send({
       type: "set_room_lock",
@@ -746,18 +636,17 @@ describe("t3-office end-to-end integration", () => {
     const hostC = await startFakeT3Server("gamma", "secret-c", {
       requireDedicatedMcpToken: true,
     });
-    cleanups.push(() => hostC.close());
+    onTestFinished(() => hostC.close());
 
     alice.send({
       type: "register_pairing_link",
       pairingInput: `http://127.0.0.1:${hostC.port}/pair#token=pair-gamma`,
       ownerName: "Alice",
     });
-    const pairedSync = await alice.waitFor(
+    await alice.waitFor(
       "state_sync",
       (m) => m.hosts.some((h) => h.name === "gamma Auto-Detected T3" && h.connected),
     );
-    expect(pairedSync.hosts.some((h) => h.name === "gamma Auto-Detected T3")).toBe(true);
 
     const hallway = pinnedSync.layout.hallwayRect;
     const sofaX = Math.round(hallway.x + 220);
@@ -772,7 +661,6 @@ describe("t3-office end-to-end integration", () => {
     expect(placedA.furniture.some((f) => f.kind === "ride_rack")).toBe(true);
     const sofaA = placedA.furniture.find((f) => f.kind === "sofa")!;
     const sofaB = placedB.furniture.find((f) => f.kind === "sofa")!;
-    expect(sofaA.kind).toBe("sofa");
     expect(sofaB.x).toBe(sofaX);
 
     alice.send({
@@ -782,17 +670,13 @@ describe("t3-office end-to-end integration", () => {
       y: sofaY,
       rotation: 0,
     });
-    const seated = await alice.waitFor(
+    await alice.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.sittingOnId === sofaA.id,
     );
-    expect(seated.avatar.sittingOnId).toBe(sofaA.id);
 
     bob.send({ type: "remove_furniture", id: sofaA.id });
-    const removedA = await alice.waitFor("furniture_sync", (m) =>
-      m.furniture.every((f) => f.id !== sofaA.id),
-    );
-    expect(removedA.furniture.some((f) => f.id === sofaA.id)).toBe(false);
+    await alice.waitFor("furniture_sync", (m) => m.furniture.every((f) => f.id !== sofaA.id));
 
     const alphaRoom = pinnedSync.layout.rooms.find((r) => r.threadId === "alpha-main")!;
     expect(alphaRoom.unlocked).toBe(false);
@@ -839,8 +723,7 @@ describe("t3-office end-to-end integration", () => {
       text: "Bob blocked in locked room",
       mode: "steer",
     });
-    const bobLockedChatErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobLockedChatErr.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     bob.send({
       type: "place_furniture",
@@ -849,12 +732,10 @@ describe("t3-office end-to-end integration", () => {
       y: alphaRoom.rect.y + 80,
       rotation: 0,
     });
-    const bobLockedBuildErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobLockedBuildErr.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     bob.send({ type: "remove_furniture", id: aliceChairId });
-    const bobLockedDelErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobLockedDelErr.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     bob.send({
       type: "set_room_lock",
@@ -862,8 +743,7 @@ describe("t3-office end-to-end integration", () => {
       threadId: "alpha-main",
       unlocked: true,
     });
-    const bobLockErr = await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
-    expect(bobLockErr.message).toContain("Only the room owner");
+    await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
 
     alice.send({
       type: "set_room_lock",
@@ -871,11 +751,10 @@ describe("t3-office end-to-end integration", () => {
       threadId: "alpha-main",
       unlocked: true,
     });
-    const unlockedSync = await bob.waitFor(
+    await bob.waitFor(
       "state_sync",
       (m) => m.layout.rooms.some((r) => r.threadId === "alpha-main" && r.unlocked === true),
     );
-    expect(unlockedSync.layout.rooms.find((r) => r.threadId === "alpha-main")?.unlocked).toBe(true);
 
     bob.send({
       type: "send_message",
@@ -904,8 +783,7 @@ describe("t3-office end-to-end integration", () => {
     await bob.waitFor("furniture_sync", (m) => m.furniture.every((f) => f.id !== bobPlantId));
 
     bob.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-sub" });
-    const bobSettleErr = await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
-    expect(bobSettleErr.message).toContain("Only the room owner");
+    await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
 
     alice.send({
       type: "set_room_lock",
@@ -930,20 +808,18 @@ describe("t3-office end-to-end integration", () => {
     );
 
     alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-main" });
-    const settleErr = await alice.waitFor("error", (m) => m.message.includes("still running"));
-    expect(settleErr.message).toContain("still running");
+    await alice.waitFor("error", (m) => m.message.includes("still running"));
     expect(office.office.getLayout().rooms.some((r) => r.threadId === "alpha-main")).toBe(true);
     expect(office.hosts.getFurniture().some((f) => f.id === aliceChairId)).toBe(true);
 
     alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-sub" });
-    const subSettledSync = await alice.waitFor(
+    await alice.waitFor(
       "state_sync",
       (m) =>
         m.layout.rooms.some((r) => r.threadId === "alpha-main") &&
         !m.layout.zones.some((z) => z.targetThreadId === "alpha-sub"),
     );
     expect(hostA.settledThreads).toContain("alpha-sub");
-    expect(subSettledSync.layout.rooms.some((r) => r.threadId === "alpha-main")).toBe(true);
     expect(office.hosts.getFurniture().some((f) => f.id === aliceChairId)).toBe(true);
 
     rejectSettleIds.delete("alpha-main");
@@ -956,7 +832,6 @@ describe("t3-office end-to-end integration", () => {
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.x === expectedDoorX,
     );
     expect(hostA.settledThreads).toContain("alpha-main");
-    expect(evacuatedAlice.avatar.x).toBe(expectedDoorX);
     expect(evacuatedAlice.avatar.y).toBeGreaterThanOrEqual(office.office.getLayout().hallwayRect.y);
     expect(evacuatedAlice.avatar.y).toBeLessThanOrEqual(
       office.office.getLayout().hallwayRect.y + office.office.getLayout().hallwayRect.h,
@@ -971,16 +846,13 @@ describe("t3-office end-to-end integration", () => {
       scratch: false,
       worktree: false,
     });
-    const recycledFurn = await alice.waitFor("furniture_sync", (m) =>
-      m.furniture.some((f) => f.kind === "armchair"),
-    );
-    expect(recycledFurn.furniture.some((f) => f.kind === "armchair")).toBe(true);
+    await alice.waitFor("furniture_sync", (m) => m.furniture.some((f) => f.kind === "armchair"));
 
     const carolHall = office.office.getLayout().hallwayRect;
     const carolX = Math.round(carolHall.x + 240);
     const carolY = Math.round(carolHall.y + carolHall.h / 2);
-    const carol1 = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => carol1.close());
+    const carol1 = await TestSocket.connect(office.port);
+    onTestFinished(() => carol1.close());
     carol1.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
     const carolWelcome1 = await carol1.waitFor("welcome");
     carol1.send({ type: "move", x: carolX, y: carolY, facing: "right" });
@@ -990,8 +862,8 @@ describe("t3-office end-to-end integration", () => {
     );
     carol1.close();
 
-    const carol2 = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => carol2.close());
+    const carol2 = await TestSocket.connect(office.port);
+    onTestFinished(() => carol2.close());
     carol2.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
     const carolWelcome2 = await carol2.waitFor("welcome");
     const restoredCarol = carolWelcome2.avatars.find((a) => a.id === carolWelcome2.selfId);
@@ -999,8 +871,8 @@ describe("t3-office end-to-end integration", () => {
     expect(restoredCarol?.y).toBe(carolY);
     expect(restoredCarol?.facing).toBe("right");
 
-    const carol3 = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => carol3.close());
+    const carol3 = await TestSocket.connect(office.port);
+    onTestFinished(() => carol3.close());
     carol3.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
     const carolWelcome3 = await carol3.waitFor("welcome");
     expect(carolWelcome3.selfId).toBe(carolWelcome2.selfId);
@@ -1008,25 +880,22 @@ describe("t3-office end-to-end integration", () => {
 
     carol2.close();
     carol3.send({ type: "move", x: carolX + 40, y: carolY, facing: "up" });
-    const movedCarol3 = await carol3.waitFor(
+    await carol3.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === carolWelcome3.selfId && m.avatar.x === carolX + 40,
     );
-    expect(movedCarol3.avatar.x).toBe(carolX + 40);
 
     alice.send({ type: "typing_state", typing: true });
-    const typingOn = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.typing === true,
     );
-    expect(typingOn.avatar.typing).toBe(true);
 
     alice.send({ type: "typing_state", typing: false });
-    const typingOff = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.typing === false,
     );
-    expect(typingOff.avatar.typing).toBe(false);
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: false });
     const offlineSync = await alice.waitFor(
@@ -1045,8 +914,7 @@ describe("t3-office end-to-end integration", () => {
       y: offlineRoom.rect.y + 120,
       rotation: 0,
     });
-    const offlineBuildErr = await alice.waitFor("error", (m) => m.message.includes("offline"));
-    expect(offlineBuildErr.message).toContain("offline");
+    await alice.waitFor("error", (m) => m.message.includes("offline"));
 
     alice.send({
       type: "send_message",
@@ -1055,8 +923,7 @@ describe("t3-office end-to-end integration", () => {
       text: "Blocked while T3 Off",
       mode: "steer",
     });
-    const offlineChatErr = await alice.waitFor("error", (m) => m.message.includes("offline"));
-    expect(offlineChatErr.message).toContain("offline");
+    await alice.waitFor("error", (m) => m.message.includes("offline"));
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: true });
     const restoredSync = await alice.waitFor(
@@ -1066,7 +933,6 @@ describe("t3-office end-to-end integration", () => {
         m.layout.rooms.some((r) => r.title === "Fresh Recycled Room" && r.hostEnabled === true),
     );
     const onlineRoom = restoredSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")!;
-    expect(onlineRoom.hostEnabled).toBe(true);
 
     alice.send({
       type: "place_furniture",
@@ -1106,11 +972,10 @@ describe("t3-office end-to-end integration", () => {
       (m) => m.furnitureId === lampId && m.outcome === "toggle_off",
     );
     expect(lampOffEvent.lit).toBe(false);
-    const syncedLampOff = await alice.waitFor(
+    await alice.waitFor(
       "furniture_sync",
       (m) => m.furniture.find((f) => f.id === lampId)?.lit === false,
     );
-    expect(syncedLampOff.furniture.find((f) => f.id === lampId)?.lit).toBe(false);
 
     alice.send({
       type: "place_furniture",
@@ -1153,24 +1018,24 @@ describe("t3-office end-to-end integration", () => {
 
   it("closes a departing user's rooms after reconnect grace while preserving other users' rooms", async () => {
     const hostA = await startFakeT3Server("graceA", "tok-graceA");
-    cleanups.push(() => hostA.close());
+    onTestFinished(() => hostA.close());
     const hostB = await startFakeT3Server("graceB", "tok-graceB");
-    cleanups.push(() => hostB.close());
+    onTestFinished(() => hostB.close());
 
     const office = await startOfficeServer({
       port: 0,
       allowPrivateHosts: true,
       disconnectCleanupGraceMs: 140,
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice", externalUserId: "u-alice-grace" });
     await alice.waitFor("welcome");
 
-    const bob = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => bob.close());
+    const bob = await TestSocket.connect(office.port);
+    onTestFinished(() => bob.close());
     bob.send({ type: "join", name: "Bob", externalUserId: "u-bob-grace" });
     await bob.waitFor("welcome");
 
@@ -1219,9 +1084,9 @@ describe("t3-office end-to-end integration", () => {
 
   it("shows both the first booth reply and follow-ups without Discord", async () => {
     const office = await startOfficeServer({ port: 0, demoMode: true });
-    cleanups.push(() => office.close());
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    onTestFinished(() => office.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice" });
     await alice.waitFor("welcome");
 
@@ -1244,10 +1109,10 @@ describe("t3-office end-to-end integration", () => {
       port: 0,
       demoMode: true,
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice" });
     const welcome = await alice.waitFor("welcome");
 
@@ -1276,8 +1141,8 @@ describe("t3-office end-to-end integration", () => {
     const firstRoom = welcome.layout.rooms[0]!;
     const doorX = Math.round(firstRoom.doorRect.x + firstRoom.doorRect.w / 2);
     const doorY = Math.round(firstRoom.doorRect.y + firstRoom.doorRect.h / 2);
-    const roomOwner = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => roomOwner.close());
+    const roomOwner = await TestSocket.connect(office.port);
+    onTestFinished(() => roomOwner.close());
     roomOwner.send({ type: "join", name: firstRoom.ownerName });
     await roomOwner.waitFor("welcome");
     roomOwner.send({
@@ -1287,23 +1152,20 @@ describe("t3-office end-to-end integration", () => {
       y: doorY,
       rotation: 0,
     });
-    const synced = await roomOwner.waitFor("furniture_sync", (m) =>
+    await roomOwner.waitFor("furniture_sync", (m) =>
       m.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY),
-    );
-    expect(synced.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY)).toBe(
-      true,
     );
   });
 
   it("delivers files from every office composer to the agent, in new and existing threads", async () => {
     const office = await startOfficeServer({ port: 0, demoMode: false });
-    cleanups.push(() => office.close());
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    onTestFinished(() => office.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice" });
     await alice.waitFor("welcome");
     const host = await startFakeT3Server("files", "tok-files");
-    cleanups.push(() => host.close());
+    onTestFinished(() => host.close());
     const hostId = office.hosts.registerDirectHost({
       name: "Files Host",
       baseUrl: `http://127.0.0.1:${host.port}`,
@@ -1344,15 +1206,15 @@ describe("t3-office end-to-end integration", () => {
       port: 0,
       demoMode: true,
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice" });
     await alice.waitFor("welcome");
 
     const host = await startFakeT3Server("attach", "tok-attach");
-    cleanups.push(() => host.close());
+    onTestFinished(() => host.close());
     const hostId = office.hosts.registerDirectHost({
       name: "Attach Host",
       baseUrl: `http://127.0.0.1:${host.port}`,
@@ -1482,25 +1344,24 @@ describe("t3-office end-to-end integration", () => {
         options: { effort: "high" },
       },
     });
-    const afterConfig = await alice.waitFor(
+    await alice.waitFor(
       "thread_messages",
       (m) => m.threadConfig?.modelSelection.model === "claude-opus-5-5",
     );
-    expect(afterConfig.threadConfig?.modelSelection.model).toBe("claude-opus-5-5");
   });
 
   it("preserves pinned rooms across disconnect/reload and rejects same-name imposters with different user IDs", async () => {
     const fakeT3 = await startFakeT3Server("persist", "tok-persist");
-    cleanups.push(() => fakeT3.close());
+    onTestFinished(() => fakeT3.close());
 
     const office = await startOfficeServer({
       port: 0,
       allowPrivateHosts: true,
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const ownerFirst = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => ownerFirst.close());
+    const ownerFirst = await TestSocket.connect(office.port);
+    onTestFinished(() => ownerFirst.close());
     ownerFirst.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
     await ownerFirst.waitFor("welcome");
 
@@ -1523,8 +1384,8 @@ describe("t3-office end-to-end integration", () => {
     ownerFirst.close();
     await new Promise((r) => setTimeout(r, 120));
 
-    const imposter = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => imposter.close());
+    const imposter = await TestSocket.connect(office.port);
+    onTestFinished(() => imposter.close());
     imposter.send({ type: "join", name: "Artem", externalUserId: "discord:1111" });
     await imposter.waitFor("welcome");
     imposter.send({
@@ -1538,13 +1399,13 @@ describe("t3-office end-to-end integration", () => {
     expect(imposterErr.message).toMatch(/locked|owner/i);
 
     const otherT3 = await startFakeT3Server("meanwhile", "tok-meanwhile");
-    cleanups.push(() => otherT3.close());
+    onTestFinished(() => otherT3.close());
     imposter.send({ type: "register_direct_host", name: "Other Host", baseUrl: `http://127.0.0.1:${otherT3.port}`, token: "tok-meanwhile", ownerName: "Artem" });
     const whileAway = await imposter.waitFor("state_sync", (m) => m.hosts.some((h) => h.name === "Other Host" && h.connected));
     expect(whileAway.layout.rooms).toEqual([]);
 
-    const ownerReloaded = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => ownerReloaded.close());
+    const ownerReloaded = await TestSocket.connect(office.port);
+    onTestFinished(() => ownerReloaded.close());
     ownerReloaded.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
     const ownerWelcome = await ownerReloaded.waitFor("welcome");
     expect(ownerWelcome.layout.rooms.map((r) => r.threadId)).toEqual(["persist-main"]);
@@ -1566,7 +1427,7 @@ describe("t3-office end-to-end integration", () => {
 
   it("keeps composer drafts private and clears holdingPtt immediately on voice_stop or send_message", async () => {
     const fakeT3 = await startFakeT3Server("draftsync", "tok-draftsync");
-    cleanups.push(() => fakeT3.close());
+    onTestFinished(() => fakeT3.close());
 
     const office = await startOfficeServer({
       port: 0,
@@ -1576,12 +1437,12 @@ describe("t3-office end-to-end integration", () => {
       initialT3Name: "Alice T3",
       initialT3OwnerName: "Alice",
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const alice = await TestRoomSocket.connect(office.port);
-    const bob = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
-    cleanups.push(() => bob.close());
+    const alice = await TestSocket.connect(office.port);
+    const bob = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
+    onTestFinished(() => bob.close());
 
     alice.send({ type: "join", name: "Alice", externalUserId: "u-alice-draft" });
     const aliceWelcome = await alice.waitFor("welcome");
@@ -1602,8 +1463,8 @@ describe("t3-office end-to-end integration", () => {
       tentativeVoice: "",
       recording: false,
     });
-    const charlie = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => charlie.close());
+    const charlie = await TestSocket.connect(office.port);
+    onTestFinished(() => charlie.close());
     charlie.send({ type: "join", name: "Charlie" });
     const charlieWelcome = await charlie.waitFor("welcome");
     expect(charlieWelcome.composerDrafts).toEqual([]);
@@ -1618,11 +1479,10 @@ describe("t3-office end-to-end integration", () => {
 
     alice.sendBinary(new Uint8Array(640));
     alice.send({ type: "voice_stop" });
-    const clearedOnStop = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.name === "Alice" && !m.avatar.holdingPtt,
     );
-    expect(clearedOnStop.avatar.holdingPtt).toBe(false);
 
     alice.send({
       type: "voice_start",
@@ -1638,11 +1498,10 @@ describe("t3-office end-to-end integration", () => {
       text: "sent while dictating",
       mode: "auto",
     });
-    const clearedOnSend = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.name === "Alice" && !m.avatar.holdingPtt,
     );
-    expect(clearedOnSend.avatar.holdingPtt).toBe(false);
   });
 
   it("allows outdoor furniture placement and erasing graffiti with mop_bucket & mop_scrub", async () => {
@@ -1651,10 +1510,10 @@ describe("t3-office end-to-end integration", () => {
       roomName: "Mop & Outdoor Test",
       demoMode: true,
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
-    const alice = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => alice.close());
+    const alice = await TestSocket.connect(office.port);
+    onTestFinished(() => alice.close());
     alice.send({ type: "join", name: "Alice" });
     const welcome = await alice.waitFor("welcome");
 
@@ -1696,11 +1555,10 @@ describe("t3-office end-to-end integration", () => {
     alice.send({ type: "return_thing", id: "spray_red:rack" });
 
     alice.send({ type: "interact_furniture", furnitureId: bucket.id });
-    const equipped = await alice.waitFor(
+    await alice.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcome.selfId && m.avatar.holdingMop === true,
     );
-    expect(equipped.avatar.holdingMop).toBe(true);
 
     alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 14 });
     const farScrubFx = await alice.waitFor("mop_scrub_fx", (m) => m.avatarId === welcome.selfId);
@@ -1721,20 +1579,19 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(scrubFx.erasedCount).toBeGreaterThanOrEqual(1);
 
-    const cleared = await alice.waitFor(
+    await alice.waitFor(
       "graffiti_sync",
       (m) => !m.strokes.some((s) => s.id === "stroke-mop-1"),
     );
-    expect(cleared.strokes.some((s) => s.id === "stroke-mop-1")).toBe(false);
   });
 
   const startOfficeWithHost = async () => {
     const fakeT3 = await startFakeT3Server("brief", "tok-brief");
-    cleanups.push(() => fakeT3.close());
+    onTestFinished(() => fakeT3.close());
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
-    const owner = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => owner.close());
+    onTestFinished(() => office.close());
+    const owner = await TestSocket.connect(office.port);
+    onTestFinished(() => owner.close());
     owner.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
     await owner.waitFor("welcome");
     owner.send({
