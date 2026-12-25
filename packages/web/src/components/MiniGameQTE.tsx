@@ -2090,6 +2090,7 @@ function PingPongGame(props: MiniGameQTEProps) {
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const { callout, impactClass, pushCallout, clearCallout } = useCallout();
   const [swingTick, setSwingTick] = useState(0);
+  const [farSwingTick, setFarSwingTick] = useState(0);
 
   const playfieldRef = useRef<HTMLDivElement | null>(null);
   const ballWrapRef = useRef<HTMLDivElement | null>(null);
@@ -2847,7 +2848,10 @@ function PingPongGame(props: MiniGameQTEProps) {
               <span className="qte-pp-post-h is-right" />
             </div>
             <div className="qte-pp-far-paddle" ref={farPaddleRef} aria-hidden="true">
-              <div className="qte-pp-paddle-body">
+              <div
+                key={`fsw-${farSwingTick}`}
+                className={`qte-pp-paddle-body ${farSwingTick > 0 ? "is-swinging" : ""}`}
+              >
                 <PingPongPaddleSvg tone="rival" />
               </div>
             </div>

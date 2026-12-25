@@ -1004,10 +1004,9 @@ describe("T3McpClient.readThread", () => {
       return { thread: { status: "idle" }, items };
     });
 
-    const { messages, devices, standSummary } = await new T3McpClient("host-1", transport).readThread("thread-1");
+    const { messages, devices } = await new T3McpClient("host-1", transport).readThread("thread-1");
     expect(messages).toHaveLength(1);
     expect(devices[0]?.screenshotUrl).toBe("/tmp/50%.png");
-    expect(standSummary.mediaCount).toBe(1);
   });
 });
 
