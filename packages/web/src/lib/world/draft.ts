@@ -12,6 +12,7 @@ export class Draft {
   pointCount = 0;
   faceCount = 0;
   hasNormals = false;
+  dyes: readonly number[] | null = null;
   #cornerCount = 0;
 
   clear(hasNormals = false): this {
@@ -19,6 +20,7 @@ export class Draft {
     this.faceCount = 0;
     this.#cornerCount = 0;
     this.hasNormals = hasNormals;
+    this.dyes = null;
     return this;
   }
 

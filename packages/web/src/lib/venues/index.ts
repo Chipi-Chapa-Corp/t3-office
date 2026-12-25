@@ -2,7 +2,9 @@ import type { Trade } from "../world/trades.ts";
 import { BOWLING_HALL } from "./bowling/hallPlan.ts";
 import type { HallPlan } from "./hall.ts";
 import { MALL_HALL } from "./mall/mallHall.ts";
+import { PET_SHOP } from "./pets/sizes.ts";
 import { POTTERY_HALL } from "./pottery/hallPlan.ts";
+import { planStorefront } from "./storefront.ts";
 
 export interface VenueFront {
   readonly name: string;
@@ -18,6 +20,7 @@ export const VENUES: readonly VenueFront[] = [
   { name: "ramen", trade: "RAMEN" },
   { name: "pizza", trade: "PIZZA" },
   { name: "car_rental", trade: "CAR RENTAL" },
+  { name: "pets", trade: "PETS", hall: planStorefront(PET_SHOP) },
   { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },
   { name: "mall", trade: "THE LANTERN", hall: MALL_HALL },
 ];

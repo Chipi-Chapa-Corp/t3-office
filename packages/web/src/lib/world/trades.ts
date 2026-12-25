@@ -43,6 +43,7 @@ export const TRADES: Readonly<Record<Trade, TradeLook>> = {
   ANTIQUES: { wall: [0x6d5a48, 0x4b5b52], pattern: 2, ...DARK_PLANKS, back: ["shelf_curios", "grand_clock"], side: ["shelf_curios"], window: ["window_curios"], middle: ["carousel_horse", "armchair", "globe_stand"], counter: ["till_counter"], hang: ["chandelier"], paints: [0x6b4430, 0x3a4d46] },
   "THE LANTERN": { wall: [0xe9dfca], pattern: 0, floor: "tiles", ground: 0xd8c6a4, ...FROM_ITS_VENUE, paints: [0x2b3a57] },
   POTTERY: { wall: [0xf1e8d8], pattern: 0, floor: "tiles", ground: 0xa8927a, ...FROM_ITS_VENUE, paints: [0x6f8f7c] },
+  PETS: { wall: [0xd9b98c, 0x5f8f78], pattern: 1, floor: "tiles", ground: 0x7d5a42, ...FROM_ITS_VENUE, paints: [0x4a7864, 0xd9774e] },
   "CAR RENTAL": { wall: [0x2c505c], pattern: 2, floor: "tiles", ground: 0x33404a, ...FROM_ITS_VENUE, paints: [0x7a3f2c] },
   BOWLING: { wall: [0x4a7c8c], pattern: 0, floor: "planks", ground: 0xb9836d, ...FROM_ITS_VENUE, paints: [0x2b426b] },
 };

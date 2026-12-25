@@ -135,7 +135,7 @@ function splitIntoBlocks(buildings: readonly House[]): Iterable<{ readonly x: nu
 export function raiseBuildings(buildings: readonly Building[], groundY: number): readonly RaisedBlock[] {
   const site = new Site();
   const lots = surveyLots(buildings);
-  const halls = planHalls(buildings).flatMap((hall) => HALL_WALLS[hall.trade]?.(hall) ?? []);
+  const halls = planHalls(buildings).flatMap((hall) => HALL_WALLS[hall.trade]?.(hall, lots.get(hall.building)!) ?? []);
   const houses = Array.from(splitIntoBlocks(buildings.filter(isHouse)), ({ x, z, members }) => {
     site.clear(x, z);
     for (const b of members) raise(site, b, lots, groundY);
