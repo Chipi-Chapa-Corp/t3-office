@@ -555,6 +555,7 @@ describe("the runes", () => {
     expect(runes.hud).toBeNull();
     ground.stand(0, 2);
     const signs = runes.hud!.lines!.map(({ text }) => text);
+    expect(signs.join("")).toMatch(/^[A-Za-z]+$/);
     for (const sign of word.split("  ")) ground.choose(signs.indexOf(sign) + 1);
     ground.wait(1);
     ground.you.holding = "bucket:1";
