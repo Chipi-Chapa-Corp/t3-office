@@ -52,6 +52,7 @@ export interface TownLines {
   readonly eastEnd: number;
   readonly northEnd: number;
   readonly southEnd: number;
+  readonly lawnEnd: number;
   readonly squareWest: number;
   readonly northGate: number;
   readonly upperNorth: number;
