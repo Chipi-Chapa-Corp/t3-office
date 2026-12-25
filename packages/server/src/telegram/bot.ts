@@ -1,13 +1,8 @@
 import { Bot, type BotConfig, type Context } from "grammy";
-import type { VakhterSpeakResult } from "../discord/vakhterSession.ts";
+import type { VakhterSession } from "../discord/vakhterSession.ts";
 
 export const DEFAULT_ALLOWED_CHAT_IDS = ["-1001756869879"] as const;
 const MAX_SPEAK_TEXT_LENGTH = 1_000;
-
-export interface TelegramVakhterSpeaker {
-  isConnected(): boolean;
-  speakText(text: string): Promise<VakhterSpeakResult>;
-}
 
 export interface TelegramVakhterBotConfig {
   readonly botToken: string;
@@ -27,10 +22,10 @@ export function parseAllowedChatIds(raw: string | undefined): readonly string[] 
 export class TelegramVakhterBot {
   readonly #bot: Bot<Context>;
   readonly #allowedChatIds: ReadonlySet<string>;
-  readonly #speaker: TelegramVakhterSpeaker;
+  readonly #speaker: Pick<VakhterSession, "speakText">;
   #started = false;
 
-  constructor(config: TelegramVakhterBotConfig, speaker: TelegramVakhterSpeaker) {
+  constructor(config: TelegramVakhterBotConfig, speaker: Pick<VakhterSession, "speakText">) {
     const allowed =
       config.allowedChatIds && config.allowedChatIds.length > 0
         ? config.allowedChatIds
@@ -53,7 +48,8 @@ export class TelegramVakhterBot {
     });
 
     this.#bot.command("vakhter", async (ctx) => {
-      const replyTarget = ctx.msg.message_id;
+      const reply = (message: string) =>
+        ctx.reply(message, { reply_parameters: { message_id: ctx.msg.message_id } });
       const directText = ctx.match.trim();
       const repliedText = (
         ctx.msg.reply_to_message?.text ??
@@ -63,23 +59,12 @@ export class TelegramVakhterBot {
       const text = directText || repliedText;
 
       if (text.length === 0) {
-        await ctx.reply("Напиши текст после команды, например: /vakhter Привет всем!", {
-          reply_parameters: { message_id: replyTarget },
-        });
+        await reply("Напиши текст после команды, например: /vakhter Привет всем!");
         return;
       }
 
       if (text.length > MAX_SPEAK_TEXT_LENGTH) {
-        await ctx.reply(`Текст слишком длинный (максимум ${MAX_SPEAK_TEXT_LENGTH} символов).`, {
-          reply_parameters: { message_id: replyTarget },
-        });
-        return;
-      }
-
-      if (!this.#speaker.isConnected()) {
-        await ctx.reply("Вахтёр сейчас не в Discord-звонке.", {
-          reply_parameters: { message_id: replyTarget },
-        });
+        await reply(`Текст слишком длинный (максимум ${MAX_SPEAK_TEXT_LENGTH} символов).`);
         return;
       }
 
@@ -91,16 +76,12 @@ export class TelegramVakhterBot {
             : result.reason === "empty_text"
               ? "Нечего озвучивать — после очистки текст пуст."
               : `Не удалось озвучить: ${result.error ?? "ошибка TTS"}`;
-        await ctx.reply(message, {
-          reply_parameters: { message_id: replyTarget },
-        });
+        await reply(message);
         return;
       }
 
       const channelSuffix = result.channelName ? ` в «${result.channelName}»` : "";
-      await ctx.reply(`🔊 Озвучил${channelSuffix}.`, {
-        reply_parameters: { message_id: replyTarget },
-      });
+      await reply(`🔊 Озвучил${channelSuffix}.`);
     });
   }
 

@@ -26,6 +26,16 @@ interface ActiveSpeakerSession {
   aborted: boolean;
 }
 
+function reportFailure(
+  emitter: VoiceSessionEmitter,
+  hostId: string,
+  zoneId: string | null,
+  error: string,
+): void {
+  emitter.onTranscript({ committed: "", tentative: "", final: true, hostId, error });
+  emitter.onStateChanged(false, null, zoneId);
+}
+
 export class VoiceRouter {
   readonly #hosts: HostRegistry;
   readonly #sessions = new Map<string, ActiveSpeakerSession>();
@@ -58,14 +68,12 @@ export class VoiceRouter {
 
     const adapter = this.#hosts.resolveVoiceHost(options.personalHostId, options.zoneHostId);
     if (!adapter) {
-      options.emitter.onTranscript({
-        committed: "",
-        tentative: "",
-        final: true,
-        hostId: "",
-        error: "No connected T3 Code host available for voice input.",
-      });
-      options.emitter.onStateChanged(false, null, options.zoneId);
+      reportFailure(
+        options.emitter,
+        "",
+        options.zoneId,
+        "No connected T3 Code host available for voice input.",
+      );
       return false;
     }
 
@@ -98,13 +106,7 @@ export class VoiceRouter {
           });
         },
         onFinished: (text) => {
-          if (session.finishTimer) {
-            clearTimeout(session.finishTimer);
-            session.finishTimer = null;
-          }
-          if (this.#sessions.get(options.speakerId) === session) {
-            this.#sessions.delete(options.speakerId);
-          }
+          this.#forget(options.speakerId, session);
           if (session.aborted) return;
           options.emitter.onTranscript({
             committed: text,
@@ -116,22 +118,9 @@ export class VoiceRouter {
           options.emitter.onStateChanged(false, null, options.zoneId);
         },
         onError: (message) => {
-          if (session.finishTimer) {
-            clearTimeout(session.finishTimer);
-            session.finishTimer = null;
-          }
-          if (this.#sessions.get(options.speakerId) === session) {
-            this.#sessions.delete(options.speakerId);
-          }
+          this.#forget(options.speakerId, session);
           if (session.aborted) return;
-          options.emitter.onTranscript({
-            committed: "",
-            tentative: "",
-            final: true,
-            hostId: adapter.id,
-            error: message,
-          });
-          options.emitter.onStateChanged(false, null, options.zoneId);
+          reportFailure(options.emitter, adapter.id, options.zoneId, message);
         },
       });
 
@@ -158,15 +147,18 @@ export class VoiceRouter {
         return false;
       }
       const message = err instanceof Error ? err.message : String(err);
-      options.emitter.onTranscript({
-        committed: "",
-        tentative: "",
-        final: true,
-        hostId: adapter.id,
-        error: message,
-      });
-      options.emitter.onStateChanged(false, null, options.zoneId);
+      reportFailure(options.emitter, adapter.id, options.zoneId, message);
       return false;
+    }
+  }
+
+  #forget(speakerId: string, session: ActiveSpeakerSession): void {
+    if (session.finishTimer) {
+      clearTimeout(session.finishTimer);
+      session.finishTimer = null;
+    }
+    if (this.#sessions.get(speakerId) === session) {
+      this.#sessions.delete(speakerId);
     }
   }
 
@@ -190,14 +182,7 @@ export class VoiceRouter {
         session.aborted = true;
         this.#sessions.delete(speakerId);
         session.stream?.abort();
-        session.emitter.onTranscript({
-          committed: "",
-          tentative: "",
-          final: true,
-          hostId: session.hostId,
-          error: "Voice transcription timed out.",
-        });
-        session.emitter.onStateChanged(false, null, session.zoneId);
+        reportFailure(session.emitter, session.hostId, session.zoneId, "Voice transcription timed out.");
       }, FINISH_TIMEOUT_MS);
     }
     if (!session.stream) {

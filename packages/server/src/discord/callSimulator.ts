@@ -160,7 +160,7 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
     guildId: "guild",
     channelName: "Call",
     output: {
-      playEncodedAudio: (bytes, _mimeType, onStart) => {
+      playEncodedAudio: (bytes, onStart) => {
         const text = new TextDecoder().decode(bytes);
         played.push({ text, at: elapsed() });
         onStart?.();

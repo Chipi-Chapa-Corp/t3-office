@@ -19,7 +19,6 @@ interface PendingStream {
   rejectOpen?(err: Error): void;
   messageHandlers: Array<(data: string | Uint8Array) => void>;
   closeHandlers: Array<(code: number, reason: string) => void>;
-  errorHandlers: Array<(err: Error) => void>;
 }
 
 export class TunnelT3Transport implements T3Transport {
@@ -95,9 +94,7 @@ export class TunnelT3Transport implements T3Transport {
         onClose(handler) {
           stream.closeHandlers.push(handler);
         },
-        onError(handler) {
-          stream.errorHandlers.push(handler);
-        },
+        onError() {},
       };
       stream.resolveOpen?.(handle);
       return;
@@ -186,7 +183,6 @@ export class TunnelT3Transport implements T3Transport {
         rejectOpen: reject,
         messageHandlers: [],
         closeHandlers: [],
-        errorHandlers: [],
       };
       this.#streams.set(streamId, stream);
       try {

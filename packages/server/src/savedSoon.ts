@@ -6,8 +6,9 @@ export const SAVED_AFTER_MS = 2_000;
 interface Saving<T> {
   readonly file: string | null;
   readonly schema: z.ZodType<T, z.ZodTypeDef, unknown>;
+  readonly savedAfterMs?: number;
   read(): T;
-  onSave(): void;
+  onSave?(): void;
 }
 
 export class SavedSoon<T> {
@@ -22,7 +23,7 @@ export class SavedSoon<T> {
   }
 
   saveSoon(): void {
-    this.#timer ??= setTimeout(() => this.save(), SAVED_AFTER_MS).unref();
+    this.#timer ??= setTimeout(() => this.save(), this.#saving.savedAfterMs ?? SAVED_AFTER_MS).unref();
   }
 
   save(): void {
@@ -30,7 +31,7 @@ export class SavedSoon<T> {
     clearTimeout(this.#timer);
     this.#timer = null;
     const { file, read, onSave } = this.#saving;
-    onSave();
+    onSave?.();
     if (!file) return;
     fs.writeFileSync(`${file}.next`, JSON.stringify(read()), { mode: 0o600 });
     fs.renameSync(`${file}.next`, file);

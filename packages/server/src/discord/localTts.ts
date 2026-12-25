@@ -1,13 +1,13 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
-import { once } from "node:events";
 import path from "node:path";
-import { PassThrough, Readable, Transform, addAbortSignal, pipeline, type Writable } from "node:stream";
+import { PassThrough, Readable, pipeline, type Writable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { READ_ALOUD_SAMPLE_RATE } from "@t3-office/protocol";
-import { encodePcm16MonoToWav } from "./azureSpeech.ts";
+import { encodePcm16MonoToWav, pcm16Doubler } from "./azureSpeech.ts";
 import { spawnPcm48kStereoDecoder } from "./pcmDecoder.ts";
 import { splitSentences } from "./sentences.ts";
+import { started } from "./speechStream.ts";
 
 const BACKUP_VOICE_DELAY_MS = 2_500;
 const SILENCE_TIMEOUT_MS = 10_000;
@@ -122,40 +122,14 @@ async function* saySentences(text: string): AsyncGenerator<Buffer> {
   }
 }
 
-async function started(speech: Readable, signal: AbortSignal): Promise<Readable> {
-  speech.on("error", () => undefined);
-  addAbortSignal(signal, speech);
-  await once(speech, "readable");
+async function audible(speech: Readable, signal: AbortSignal): Promise<Readable> {
+  await started(speech, signal);
   if (speech.readableLength === 0) throw new Error("The voice produced no audio");
   return speech;
 }
 
 function openOfficeVoice(text: string, signal: AbortSignal): Promise<Readable> {
-  return started(Readable.from(saySentences(text), { objectMode: false }), signal);
-}
-
-function espeakPcmToReadAloudPcm(): Transform {
-  let received = Buffer.alloc(0);
-  let isHeaderPassed = false;
-  return new Transform({
-    transform(chunk: Buffer, _encoding, done) {
-      received = Buffer.concat([received, chunk]);
-      if (!isHeaderPassed) {
-        if (received.byteLength < WAV_HEADER_BYTES) return done();
-        received = received.subarray(WAV_HEADER_BYTES);
-        isHeaderPassed = true;
-      }
-      const samples = Math.floor(received.byteLength / 2);
-      const doubled = Buffer.alloc(samples * 4);
-      for (let sample = 0; sample < samples; sample += 1) {
-        const value = received.readInt16LE(sample * 2);
-        doubled.writeInt16LE(value, sample * 4);
-        doubled.writeInt16LE(value, sample * 4 + 2);
-      }
-      received = received.subarray(samples * 2);
-      done(null, doubled);
-    },
-  });
+  return audible(Readable.from(saySentences(text), { objectMode: false }), signal);
 }
 
 function openEspeak(text: string, signal: AbortSignal): Promise<Readable> {
@@ -166,8 +140,8 @@ function openEspeak(text: string, signal: AbortSignal): Promise<Readable> {
   child.on("error", (err) => child.stdout.destroy(err));
   child.stdin.on("error", () => undefined);
   child.stdin.end(text);
-  const speech = pipeline(child.stdout, espeakPcmToReadAloudPcm(), () => undefined);
-  return started(speech, signal);
+  const speech = pipeline(child.stdout, pcm16Doubler(WAV_HEADER_BYTES), () => undefined);
+  return audible(speech, signal);
 }
 
 type OpenVoice<Sound> = (signal: AbortSignal) => Promise<Sound>;

@@ -1,14 +1,14 @@
-import { Readable } from "node:stream";
+import { Readable, Transform, pipeline } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
+import { started } from "./speechStream.ts";
 
 export interface AzureSpeechConfig {
   readonly key: string;
   readonly region: string;
   readonly voice: string;
-  readonly rate?: string;
 }
 
-const DEFAULT_AZURE_SPEECH_VOICE = "en-US-BrianMultilingualNeural";
-const DEFAULT_AZURE_SPEECH_RATE = "+8%";
+const AZURE_SPEECH_RATE = "+8%";
 
 function escapeXml(raw: string): string {
   return raw
@@ -19,16 +19,12 @@ function escapeXml(raw: string): string {
     .replace(/'/g, "&apos;");
 }
 
-export function buildAzureSsml(text: string, voice: string, rate = DEFAULT_AZURE_SPEECH_RATE): string {
+export function buildAzureSsml(text: string, voice: string): string {
   const safeText = escapeXml(text.trim());
-  const safeVoice = escapeXml(voice || DEFAULT_AZURE_SPEECH_VOICE);
+  const safeVoice = escapeXml(voice);
   const langMatch = /^([a-z]{2}-[A-Z]{2})/.exec(safeVoice);
   const xmlLang = langMatch?.[1] ?? "ru-RU";
-  const body =
-    rate && rate !== "0%" && rate !== "+0%"
-      ? `<prosody rate='${escapeXml(rate)}'>${safeText}</prosody>`
-      : safeText;
-  return `<speak version='1.0' xml:lang='${xmlLang}'><voice name='${safeVoice}'>${body}</voice></speak>`;
+  return `<speak version='1.0' xml:lang='${xmlLang}'><voice name='${safeVoice}'><prosody rate='${AZURE_SPEECH_RATE}'>${safeText}</prosody></voice></speak>`;
 }
 
 export function monoPcm16ToStereoPcm16(mono: Uint8Array): Buffer {
@@ -44,6 +40,24 @@ export function monoPcm16ToStereoPcm16(mono: Uint8Array): Buffer {
     out[dst + 3] = hi;
   }
   return out;
+}
+
+export function pcm16Doubler(headerBytes = 0): Transform {
+  let received = Buffer.alloc(0);
+  let isHeaderPassed = false;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      received = Buffer.concat([received, chunk]);
+      if (!isHeaderPassed) {
+        if (received.byteLength < headerBytes) return done();
+        received = received.subarray(headerBytes);
+        isHeaderPassed = true;
+      }
+      const doubled = monoPcm16ToStereoPcm16(received);
+      received = received.subarray(doubled.byteLength / 2);
+      done(null, doubled);
+    },
+  });
 }
 
 export function encodePcm16MonoToWav(pcm16: Uint8Array, sampleRate = 16_000): Buffer {
@@ -68,12 +82,10 @@ export function encodePcm16MonoToWav(pcm16: Uint8Array, sampleRate = 16_000): Bu
 export async function openAzureNeuralTtsPcm48kStereoStream(
   text: string,
   config: AzureSpeechConfig,
-  signal?: AbortSignal,
-): Promise<{ readonly stream: Readable; readonly ttfbMs: number }> {
-  const startedAt = Date.now();
-  const ssml = buildAzureSsml(text, config.voice, config.rate);
+  signal: AbortSignal,
+): Promise<Readable> {
+  const ssml = buildAzureSsml(text, config.voice);
   const url = `https://${config.region}.tts.speech.microsoft.com/cognitiveservices/v1`;
-  const timeoutSignal = AbortSignal.timeout(15_000);
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -83,109 +95,12 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
       "User-Agent": "t3-office-vakhter",
     },
     body: ssml,
-    signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => "");
     throw new Error(`Azure Neural TTS HTTP ${res.status}: ${detail.slice(0, 180)}`);
   }
-
-  const reader = res.body.getReader();
-  const firstRead = await reader.read();
-  const ttfbMs = Date.now() - startedAt;
-
-  let leftoverByte: number | null = null;
-  let pendingFirst: Uint8Array | null =
-    !firstRead.done && firstRead.value && firstRead.value.byteLength > 0
-      ? firstRead.value
-      : null;
-  let readerDone = firstRead.done;
-  let closed = false;
-
-  const pushMonoChunk = (chunk: Uint8Array, target: Readable): boolean => {
-    let working = chunk;
-    if (leftoverByte !== null) {
-      const merged = new Uint8Array(chunk.byteLength + 1);
-      merged[0] = leftoverByte;
-      merged.set(chunk, 1);
-      leftoverByte = null;
-      working = merged;
-    }
-    if (working.byteLength % 2 === 1) {
-      leftoverByte = working[working.byteLength - 1]!;
-      working = working.subarray(0, working.byteLength - 1);
-    }
-    if (working.byteLength === 0) return true;
-    return target.push(monoPcm16ToStereoPcm16(working));
-  };
-
-  const onExternalAbort = () => {
-    closed = true;
-    void reader.cancel().catch(() => undefined);
-    if (!stream.destroyed) {
-      stream.destroy();
-    }
-  };
-
-  let pumping = false;
-  const stream = new Readable({
-    read() {
-      if (pumping || closed) return;
-      pumping = true;
-      void (async () => {
-        try {
-          if (pendingFirst) {
-            const first = pendingFirst;
-            pendingFirst = null;
-            const keepGoing = pushMonoChunk(first, stream);
-            if (!keepGoing) {
-              pumping = false;
-              return;
-            }
-          }
-          if (readerDone) {
-            stream.push(null);
-            pumping = false;
-            return;
-          }
-          while (!closed) {
-            const { done, value } = await reader.read();
-            if (closed) break;
-            if (done) {
-              readerDone = true;
-              stream.push(null);
-              break;
-            }
-            if (value && value.byteLength > 0) {
-              if (!pushMonoChunk(value, stream)) {
-                break;
-              }
-            }
-          }
-        } catch (err) {
-          if (!closed && !signal?.aborted) {
-            stream.destroy(err instanceof Error ? err : new Error(String(err)));
-          }
-        } finally {
-          pumping = false;
-        }
-      })();
-    },
-    destroy(err, cb) {
-      closed = true;
-      signal?.removeEventListener("abort", onExternalAbort);
-      void reader.cancel().catch(() => undefined);
-      cb(err);
-    },
-  });
-
-  if (signal) {
-    if (signal.aborted) {
-      onExternalAbort();
-    } else {
-      signal.addEventListener("abort", onExternalAbort, { once: true });
-    }
-  }
-
-  return { stream, ttfbMs };
+  const mono = Readable.fromWeb(res.body as ReadableStream<Uint8Array>);
+  return started(pipeline(mono, pcm16Doubler(), () => undefined), signal);
 }

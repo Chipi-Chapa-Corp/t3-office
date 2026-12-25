@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { Readable } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
+import { started } from "./speechStream.ts";
 
 export interface PollyTtsConfig {
   readonly accessKeyId: string;
@@ -25,10 +27,8 @@ function sha256Hex(data: Buffer | string): string {
 }
 
 function formatAmzDate(date: Date): { readonly amzDate: string; readonly dateStamp: string } {
-  const iso = date.toISOString();
-  const dateStamp = `${iso.slice(0, 4)}${iso.slice(5, 7)}${iso.slice(8, 10)}`;
-  const timeStamp = `${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}`;
-  return { amzDate: `${dateStamp}T${timeStamp}Z`, dateStamp };
+  const amzDate = date.toISOString().replace(/[-:]|\.\d{3}/g, "");
+  return { amzDate, dateStamp: amzDate.slice(0, 8) };
 }
 
 export function signPollyHeaders(
@@ -148,17 +148,11 @@ export function warmPollyConnection(config: PollyTtsConfig, force = false): void
   }).catch(() => undefined);
 }
 
-function buildRequestSignal(externalSignal?: AbortSignal): AbortSignal {
-  const timeoutSignal = AbortSignal.timeout(POLLY_REQUEST_TIMEOUT_MS);
-  if (!externalSignal) return timeoutSignal;
-  return AbortSignal.any([externalSignal, timeoutSignal]);
-}
-
 async function fetchPollyPiece(
   piece: string,
   config: PollyTtsConfig,
-  signal?: AbortSignal,
-): Promise<ReadableStreamDefaultReader<Uint8Array>> {
+  signal: AbortSignal,
+): Promise<Readable> {
   const host = `polly.${config.region}.amazonaws.com`;
   const url = `https://${host}/v1/speech`;
   const body = Buffer.from(
@@ -181,132 +175,35 @@ async function fetchPollyPiece(
     method: "POST",
     headers,
     body,
-    signal: buildRequestSignal(signal),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(POLLY_REQUEST_TIMEOUT_MS)]),
   });
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => "");
     throw new Error(`Amazon Polly HTTP ${res.status}: ${detail.slice(0, 180)}`);
   }
-  return res.body.getReader();
+  return Readable.fromWeb(res.body as ReadableStream<Uint8Array>, { signal });
+}
+
+async function* sayPieces(
+  pieces: readonly string[],
+  config: PollyTtsConfig,
+  signal: AbortSignal,
+): AsyncGenerator<Buffer> {
+  const upsampler = new Upsampler16kMonoTo48kStereo();
+  for (const piece of pieces) {
+    for await (const chunk of await fetchPollyPiece(piece, config, signal)) yield upsampler.feed(chunk);
+  }
+  lastPollyUsedAt = Date.now();
 }
 
 export async function openPollyTtsPcm48kStereoStream(
   text: string,
   config: PollyTtsConfig,
-  signal?: AbortSignal,
-): Promise<{ readonly stream: Readable; readonly ttfbMs: number }> {
+  signal: AbortSignal,
+): Promise<Readable> {
   const pieces = splitPollyText(text);
-  if (pieces.length === 0) {
-    return { stream: Readable.from([]), ttfbMs: 0 };
-  }
-
-  const startedAt = Date.now();
-  let pieceIndex = 0;
-  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = await fetchPollyPiece(
-    pieces[0]!,
-    config,
-    signal,
-  );
-  const firstRead = await activeReader.read();
-  const ttfbMs = Date.now() - startedAt;
+  if (pieces.length === 0) return Readable.from([]);
+  const stream = await started(Readable.from(sayPieces(pieces, config, signal), { objectMode: false }), signal);
   lastPollyUsedAt = Date.now();
-
-  const upsampler = new Upsampler16kMonoTo48kStereo();
-  let pendingFirst: Uint8Array | null =
-    !firstRead.done && firstRead.value && firstRead.value.byteLength > 0
-      ? firstRead.value
-      : null;
-  let currentReaderDone = firstRead.done;
-  let closed = false;
-  let pumping = false;
-
-  const cancelReader = () => {
-    closed = true;
-    const reader = activeReader;
-    activeReader = null;
-    if (reader) {
-      void reader.cancel().catch(() => undefined);
-    }
-  };
-
-  const onExternalAbort = () => {
-    cancelReader();
-    if (!stream.destroyed) {
-      stream.destroy();
-    }
-  };
-
-  const stream = new Readable({
-    read() {
-      if (pumping || closed) return;
-      pumping = true;
-      void (async () => {
-        try {
-          if (pendingFirst) {
-            const first = pendingFirst;
-            pendingFirst = null;
-            const pcm48 = upsampler.feed(first);
-            if (pcm48.byteLength > 0 && !stream.push(pcm48)) {
-              pumping = false;
-              return;
-            }
-          }
-
-          while (!closed) {
-            if (signal?.aborted) {
-              cancelReader();
-              stream.push(null);
-              break;
-            }
-
-            if (currentReaderDone || !activeReader) {
-              pieceIndex += 1;
-              if (pieceIndex >= pieces.length) {
-                lastPollyUsedAt = Date.now();
-                stream.push(null);
-                break;
-              }
-              activeReader = await fetchPollyPiece(pieces[pieceIndex]!, config, signal);
-              currentReaderDone = false;
-            }
-
-            const { done, value } = await activeReader.read();
-            if (closed) break;
-            if (done) {
-              currentReaderDone = true;
-              activeReader = null;
-              continue;
-            }
-            if (value && value.byteLength > 0) {
-              const pcm48 = upsampler.feed(value);
-              if (pcm48.byteLength > 0 && !stream.push(pcm48)) {
-                break;
-              }
-            }
-          }
-        } catch (err) {
-          if (!closed && !signal?.aborted) {
-            stream.destroy(err instanceof Error ? err : new Error(String(err)));
-          }
-        } finally {
-          pumping = false;
-        }
-      })();
-    },
-    destroy(err, cb) {
-      signal?.removeEventListener("abort", onExternalAbort);
-      cancelReader();
-      cb(err);
-    },
-  });
-
-  if (signal) {
-    if (signal.aborted) {
-      onExternalAbort();
-    } else {
-      signal.addEventListener("abort", onExternalAbort, { once: true });
-    }
-  }
-
-  return { stream, ttfbMs };
+  return stream;
 }
