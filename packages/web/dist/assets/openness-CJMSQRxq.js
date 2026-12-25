@@ -1,0 +1,1 @@
+var e=.7;function t(e){let t=Math.min(1,Math.max(0,e));return t*t*(3-2*t)}function n(n,r){if(!n)return 0;let i=t((r-n.at/1e3)/e);return n.work===`open`?i:1-i}export{t as n,n as r,e as t};

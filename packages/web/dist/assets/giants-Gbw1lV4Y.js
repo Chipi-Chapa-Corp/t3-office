@@ -1,0 +1,1 @@
+var e=[2,2,2];export{e as t};
