@@ -228,7 +228,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   const office = await openActivity(page);
 
   const spectator = new Spectator(port);
-  await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
+  await page.locator("iframe").focus();
   await expect.poll(() => spectator.position("Player")).toBeDefined();
   const entrance = spectator.position("Player");
   await page.keyboard.down("d");
