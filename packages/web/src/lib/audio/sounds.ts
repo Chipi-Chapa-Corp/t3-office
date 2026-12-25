@@ -384,6 +384,21 @@ export const SOUNDS = {
       addFriction(out, random, { ...press, at: between(random, 0.04, 0.06), seconds: between(random, 0.07, 0.1), peak: 0.4, gain: between(random, 0.015, 0.03) });
     },
   },
+  stepWater: {
+    variants: 8,
+    seconds: 0.34,
+    level: -54,
+    reach: 15,
+    echo: 0,
+    crowd: "steps",
+    render(out, random) {
+      addFriction(out, random, { at: 0, seconds: between(random, 0.16, 0.22), peak: 0.25, low: 380, high: 2600, gain: 0.09, grain: 60 });
+      for (let at = between(random, 0.03, 0.06); at < 0.24; at += between(random, 0.03, 0.08)) {
+        const hz = between(random, 420, 980);
+        addMode(out, { hz: hz * 1.9, fromHz: hz, glide: 0.04, gain: between(random, 0.01, 0.04), decay: 0.01, attack: 0.004, at });
+      }
+    },
+  },
   sit: {
     variants: 3,
     seconds: 0.42,

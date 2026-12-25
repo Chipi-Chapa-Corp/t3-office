@@ -22,3 +22,17 @@ it("takes the ledges of a free wall away with it, and leaves the house next door
   expect(left).toBeGreaterThan(BUILDING.w / 2 + 0.25);
   expect(right).toBeLessThan(BUILDING.w / 2 + 0.1);
 });
+
+it("takes the whole roof off a high round room in a wide house, just above the person in it", () => {
+  const house: Building = { ...BUILDING, w: 16 };
+  const rotunda = { ...planShop(house), halfWidth: 5.5, height: 8.7 };
+  const upstairs = 3;
+  for (const up of [0, upstairs]) {
+    new Cutaway().update(new THREE.Vector3(rotunda.x + 20, 25, rotunda.z + 30), new THREE.Vector3(rotunda.x, rotunda.y + up, rotunda.z), false, rotunda, [house], "onFoot", 1);
+    const { uCut, uRoomSides } = cutawayUniforms;
+    expect(uCut.value.x).toBeGreaterThan(up + 2.5);
+    expect(uCut.value.x).toBeLessThan(up + 4.5);
+    expect(uRoomSides.value.x).toBeGreaterThanOrEqual(house.w / 2);
+    expect(uRoomSides.value.y).toBeGreaterThanOrEqual(house.w / 2);
+  }
+});

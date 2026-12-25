@@ -17,6 +17,7 @@ export class Wards {
   readonly buildings: readonly Building[];
   readonly colliders: readonly Collider[];
   readonly detours: readonly Collider[];
+  readonly water: readonly Collider[];
   readonly things: readonly ThingHome[];
   readonly goals: readonly Goal[];
   readonly hoops: readonly Hoop[];
@@ -28,6 +29,7 @@ export class Wards {
     this.buildings = all.flatMap(({ buildings }) => buildings);
     this.colliders = all.flatMap(({ colliders }) => colliders);
     this.detours = all.flatMap(({ detours }) => detours);
+    this.water = all.flatMap(({ water }) => water);
     this.things = all.flatMap(({ things }) => things);
     this.goals = all.flatMap(({ goals }) => goals);
     this.hoops = all.flatMap(({ nets }) => nets.hoops);
@@ -39,7 +41,7 @@ export class Wards {
   }
 
   footingAt(x: number, z: number): number {
-    return Math.max(...this.all.map((ward) => ward.footingAt(x, z)));
+    return this.all.reduce((footing, ward) => footing + ward.footingAt(x, z), 0);
   }
 
   seatsFrom(x: number, z: number, y: number): readonly TownSeats[] {

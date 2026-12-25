@@ -30,9 +30,8 @@ import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
-import { POND } from "../../world/parkLayout.ts";
 import type { Neighbourhood } from "../../world/neighbourhood.ts";
-import { type Disc, inQuad, type Placement, type Stance, SHRUBS, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
+import { inQuad, type Placement, type Stance, SHRUBS, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
 import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import type { PackedSurface } from "../../world/surfaceBuilder.ts";
 import { laySurface } from "../../world/surfaces.ts";
@@ -76,14 +75,6 @@ export function standProp({ asset, x, y, z, rotY, roll = 0, scale }: Placement, 
 
 function stripIvy({ stone, ...block }: RaisedBlock): RaisedBlock {
   return { ...block, stone: { ...stone, index: stone.index.filter((vertex) => stone.style[vertex * 4 + 3] !== FACADE.ivy) } };
-}
-
-function fillPond({ x, z }: Disc): THREE.Mesh {
-  const pond = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24), new THREE.MeshBasicMaterial());
-  pond.name = "pond";
-  pond.position.set(x, GROUND_Y, z);
-  pond.scale.set(POND.halfLength, 0.8, POND.halfWidth);
-  return pond;
 }
 
 function shutHall(hall: Hall): THREE.Mesh[] {
@@ -139,7 +130,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
   const stairwells = open.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
   const perches = open.houses.list.flatMap(({ building }) => (isReachedFromYard(building) ? furnishYardPerch(building) : []));
   root.add(...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors), ...perches].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
-  root.add(office.root, standWalls("open houses", stairwells), buildSkateparkMesh(layout), fillPond(garden.pond!));
+  root.add(office.root, standWalls("open houses", stairwells), buildSkateparkMesh(layout));
   const fittings = open.shops.all.flatMap((shops) => shops.fittings.flat()).map(({ placement }) => placement);
   root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   const halls = open.shops.all.flatMap((shops) => shops.halls);

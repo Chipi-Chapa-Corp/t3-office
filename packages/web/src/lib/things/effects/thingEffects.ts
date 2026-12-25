@@ -166,14 +166,15 @@ export class ThingEffects {
 
   receive({ kind, at }: Goal, { spot }: Pick<FoundThing, "spot">, distance: number): void {
     const [x, , z] = spot.at;
-    if (kind === "pool") {
-      this.#splash(x, at.y, z);
-      this.#sounds().at(at).play(PLOP);
-      return;
-    }
+    if (kind === "pool") return this.plunge(new THREE.Vector3(x, at.y, z));
     this.#sounds().at(at).play(distance > LONG_SHOT ? BINNED_FROM_AFAR : BINNED);
     this.#ring(at.x, at.y + 0.02, at.z, 0xfff1c9, 0.55, 0.35);
     if (distance > LONG_SHOT) this.cheer(at, Math.round(distance) - LONG_SHOT);
+  }
+
+  plunge(at: THREE.Vector3): void {
+    this.#splash(at.x, at.y, at.z);
+    this.#sounds().at(at).play(PLOP);
   }
 
   drench([x, y, z]: readonly [number, number, number], rubber: number): void {

@@ -4,7 +4,7 @@ import { layParkEasterEggs } from "./easterEggPlan.ts";
 import { type Garden, Gardener, ON_PAVING, PAVED_Y } from "./gardener.ts";
 import { lineAvenues, MEADOW_ISLANDS, plantBed, plantGroves, POND_BANK, POND_BED, TERRACE_BED } from "./gardenPlanting.ts";
 import type { OfficePlan } from "./officePlan.ts";
-import { layPark, type ParkLayout, POND } from "./parkLayout.ts";
+import { layPark, type ParkLayout, POND, WATER_Y } from "./parkLayout.ts";
 import type { Place } from "./place.ts";
 import { type Disc, type GroundPainter, type Quad, SHRUBS } from "./plan.ts";
 import { seeded } from "./random.ts";
@@ -89,7 +89,7 @@ function wrapTerrace(gardener: Gardener, { x0, x1, z0, z1 }: Quad): void {
 
 function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: GroundPainter): void {
   const rnd = seeded(31);
-  surfaces.disc(x, z, POND.halfLength, POND.halfWidth, GROUND_Y + 0.03, "water", THEME.water, 0.09, 0.8);
+  surfaces.disc(x, z, POND.halfLength, POND.halfWidth, WATER_Y, "water", THEME.water, 0.09, 0.8);
   for (let k = 0; k < 22; k += 1) {
     const a = (k / 22) * Math.PI * 2 + rnd() * 0.12;
     const wobble = 1.04 + 0.09 * (Math.sin(a * 2 + 0.8) * 0.6 + Math.sin(a * 3 + 1.84) * 0.4);

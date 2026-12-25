@@ -7,6 +7,7 @@ import { isEditableElement } from "../keyboardShortcuts.ts";
 import { ANY_PITCH } from "./cellar/cellarPlan.ts";
 import { LooseMouse } from "./looseMouse.ts";
 import { heightOf } from "./site.ts";
+import type { Vault } from "./halls.ts";
 import type { Scope } from "./lookout.ts";
 import { type Building, type Room, toLocalSpot } from "./plan.ts";
 
@@ -91,6 +92,7 @@ export interface ViewFrame {
   readonly floorAt: (x: number, z: number, below: number) => number;
   readonly room: Room | null;
   readonly space: Block | null;
+  readonly vault: Vault | null;
   readonly leastPitchAt: (focus: THREE.Vector3, yaw: number) => number;
   readonly rose: number;
   readonly eye: THREE.Vector3 | null;
@@ -197,6 +199,7 @@ export class Viewpoint implements Gaze {
   #leastPitch = ANY_PITCH;
   #otherPitch: number;
   #isRunning = false;
+  #isConfined = false;
   #loose: LooseMouse | null = null;
   #isLockForbidden = false;
   #pointed: THREE.Vector2 | null = null;
@@ -250,7 +253,7 @@ export class Viewpoint implements Gaze {
   }
 
   get isFirstPerson(): boolean {
-    return this.#pose.zoom.current < ZOOM.firstPersonBelow;
+    return this.#isConfined || this.#pose.zoom.current < ZOOM.firstPersonBelow;
   }
 
   get isHoldingMouse(): boolean {
@@ -307,19 +310,19 @@ export class Viewpoint implements Gaze {
       this.#peering.fov = THREE.MathUtils.clamp(this.#peering.fov * Math.exp(wheel * ZOOM_PER_WHEEL), SCOPE_FOV.closest, SCOPE_FOV.widest);
       return;
     }
-    const { zoom, pitch } = this.#pose;
+    if (this.#isConfined) return;
+    const { zoom } = this.#pose;
     const wasFirstPerson = this.isFirstPerson;
     zoom.current = THREE.MathUtils.clamp(zoom.current * Math.exp(wheel * ZOOM_PER_WHEEL), ZOOM.closest, ZOOM.farthest);
     if (this.isFirstPerson === wasFirstPerson) return;
-    const pitchBefore = pitch.current;
-    pitch.current = this.isFirstPerson ? LOOK_AHEAD : this.#otherPitch;
-    this.#otherPitch = pitchBefore;
-    if (this.isFirstPerson) this.resume();
-    else {
-      zoom.current = ZOOM.steppedBack;
-      this.release();
-    }
-    this.#tell();
+    if (!this.isFirstPerson) zoom.current = ZOOM.steppedBack;
+    this.#changeEyes();
+  }
+
+  #confine(isConfined: boolean): void {
+    const wasFirstPerson = this.isFirstPerson;
+    this.#isConfined = isConfined;
+    if (this.isFirstPerson !== wasFirstPerson) this.#changeEyes();
   }
 
   turnTo(facing: number): void {
@@ -408,7 +411,8 @@ export class Viewpoint implements Gaze {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, space, leastPitchAt, rose, eye, widens, dt }: ViewFrame): void {
+  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, space, vault, leastPitchAt, rose, eye, widens, dt }: ViewFrame): void {
+    this.#confine(vault !== null);
     if (this.#loose) this.#pose.yaw.current -= this.#loose.spin(dt) * this.steadiness;
     const turned = this.#stillToTurn * Math.min(1, dt * TURN_SPEED);
     this.#stillToTurn -= turned;
@@ -451,6 +455,7 @@ export class Viewpoint implements Gaze {
       this.#eye.y += rose;
       this.#eye.y += (headAt.y + rose - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
       if (eye) this.#eye.copy(eye);
+      if (vault) vault(this.#eye);
       this.position.lerp(this.#eye, closeness);
     }
     this.look.copy(this.position).sub(direction);
@@ -477,6 +482,16 @@ export class Viewpoint implements Gaze {
   dispose(): void {
     this.release();
     this.#listeners.abort();
+  }
+
+  #changeEyes(): void {
+    const { pitch } = this.#pose;
+    const pitchBefore = pitch.current;
+    pitch.current = this.isFirstPerson ? LOOK_AHEAD : this.#otherPitch;
+    this.#otherPitch = pitchBefore;
+    if (this.isFirstPerson) this.resume();
+    else this.release();
+    this.#tell();
   }
 
   #take(view: View): void {

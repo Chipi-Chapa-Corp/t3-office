@@ -44,7 +44,7 @@ describe("sound effects", () => {
     }
   });
 
-  it.each(["key", "stepWood", "stepStone", "stepGrass", "paddle", "chess"] as const)(
+  it.each(["key", "stepWood", "stepStone", "stepGrass", "stepWater", "paddle", "chess"] as const)(
     "%s never repeats itself, so a fast run of it does not turn into a machine gun",
     (name) => {
       const takes = renderSound(name);

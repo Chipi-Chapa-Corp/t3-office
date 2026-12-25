@@ -34,6 +34,7 @@ export interface Wing {
   readonly spaces: readonly Space[];
   readonly entry: readonly [across: number, out: number];
   readonly reach: Reach;
+  roomForEyes(out: number, up: number): number;
 }
 
 export interface HallPlan extends Enclosure {

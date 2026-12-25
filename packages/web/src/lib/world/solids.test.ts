@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  type Collider,
   buildOfficeNavGrid,
   distanceToCollider,
   findOfficePath,
@@ -13,12 +14,14 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { POND, WATER_Y } from "./parkLayout.ts";
 import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 import { venueOf } from "../venues/index.ts";
 
 const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
+const FLOATS = "rubber_duck";
 const HANGS_FROM_A_BALLOON = "balloon_basket";
 const MAX_GAP = 0.05;
 const layout = createMap(8, 7);
@@ -64,7 +67,7 @@ describe("the neighbourhood is built the way it looks", () => {
   it("stands every prop on the ground", () => {
     const world = { offices: [office], exterior: place, layout };
     const standing = [...place.plan.placements, ...place.garden.placements].filter(
-      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && asset !== HANGS_FROM_A_BALLOON && inQuad(place.plan.walkable, x, z),
+      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && asset !== HANGS_FROM_A_BALLOON && asset !== FLOATS &&inQuad(place.plan.walkable, x, z),
     );
     const adrift = standing.flatMap(({ asset, x, y, z }) => {
       const gap = y - sampleGroundHeight(world, x, z);
@@ -85,6 +88,25 @@ describe("the neighbourhood is built the way it looks", () => {
       expect(place.town.footingAt(x, z)).toBeGreaterThan(0);
       expect(place.town.footingAt(x, z)).toBeLessThanOrEqual(STEP_OVER);
     }
+  });
+
+  it("lets whoever jumps into the pond stand in the water, and keeps cars and errands out of it", () => {
+    const pond = place.garden.pond!;
+    const world = { offices: [office], exterior: place, layout };
+    const isIn = (colliders: readonly Collider[], x: number, z: number) => colliders.some((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) < 0);
+    const feetAt = (x: number, z: number) => sampleGroundHeight(world, x, z) + place.open.footingAt(x, z);
+    const clearOfTheRim = [0, 0.2, 0.4, 0.6];
+    const swims = clearOfTheRim.flatMap((share) => Array.from({ length: 24 }, (_, i) => [pond.x + Math.cos((i / 12) * Math.PI) * POND.halfLength * share, pond.z + Math.sin((i / 12) * Math.PI) * POND.halfWidth * share] as const));
+    const duck = place.garden.placements.find(({ asset }) => asset === FLOATS)!;
+    for (const [x, z] of swims) {
+      expect(feetAt(x, z)).toBeLessThan(WATER_Y);
+      if (Math.hypot(x - duck.x, z - duck.z) > 0.8) expect(isIn(place.open.colliders, x, z)).toBe(false);
+      expect(isIn(place.open.water, x, z)).toBe(true);
+      expect(isIn(place.open.detours, x, z)).toBe(true);
+      expect(place.getGround(x, z)).toBe("water");
+    }
+    expect(feetAt(pond.x, pond.z)).toBeLessThan(WATER_Y - 0.3);
+    expect(place.getGround(pond.x, pond.z + pond.r)).not.toBe("water");
   });
 
   it("leaves a clear way from the kerb to every room", () => {

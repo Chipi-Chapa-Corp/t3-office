@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Object3D, PerspectiveCamera, Vector3 } from "three";
 import { ColliderField } from "../colliderField.ts";
 import { ANY_PITCH } from "./cellar/cellarPlan.ts";
+import type { Vault } from "./halls.ts";
 import { Viewpoint } from "./viewpoint.ts";
 
 const FIRST_PERSON = 0.13;
@@ -14,9 +15,9 @@ let holder: Element | null;
 let isWindowOpen: boolean;
 let viewpoint: Viewpoint;
 
-function wait(seconds: number, body = new Object3D(), head: Object3D | null = null, ridingBody: Object3D | null = null) {
+function wait(seconds: number, body = new Object3D(), head: Object3D | null = null, ridingBody: Object3D | null = null, vault: Vault | null = null) {
   for (let frame = 0; frame < seconds * 30; frame++) {
-    viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, space: null, leastPitchAt: () => ANY_PITCH, rose: 0, eye: null, widens: 0, dt: 1 / 30 });
+    viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, space: null, vault, leastPitchAt: () => ANY_PITCH, rose: 0, eye: null, widens: 0, dt: 1 / 30 });
   }
 }
 
@@ -57,6 +58,23 @@ it("never takes the mouse from someone who looks from above", () => {
   zoom.current = 1;
   viewpoint.resume();
   expect(viewpoint.isHoldingMouse).toBe(false);
+});
+
+it("looks through the person's own eyes under a low vault, and from above again after it", () => {
+  [zoom.current, pitch.current] = [1, 0.7];
+  const [body, head] = [new Object3D(), new Object3D()];
+  head.position.set(0.9, 1.6, 0);
+  body.position.x = 0.9;
+  wait(1, body, head);
+  expect(viewpoint.isFirstPerson).toBe(false);
+  wait(2, body, head, null, (eye) => void Object.assign(eye, { x: Math.min(0.5, eye.x) }));
+  viewpoint.zoomBy(500);
+  expect(viewpoint.isFirstPerson).toBe(true);
+  expect(pitch.current).toBeLessThan(0.1);
+  expect(viewpoint.position.x).toBeCloseTo(0.5);
+  wait(2, body, head);
+  expect(viewpoint.isFirstPerson).toBe(false);
+  expect([zoom.current, pitch.current]).toEqual([1, 0.7]);
 });
 
 it("lets a finger press what it touches instead of asking for the mouse, and forgets it when it lifts", () => {

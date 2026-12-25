@@ -1,3 +1,4 @@
+import { GROUND_Y } from "./levels.ts";
 import type { OfficePlan } from "./officePlan.ts";
 import type { Place } from "./place.ts";
 import type { Disc, Quad } from "./plan.ts";
@@ -34,7 +35,8 @@ export interface ParkLayout {
   readonly site: Quad;
 }
 
-export const POND = { halfLength: 3.05, halfWidth: 2.2 } as const;
+export const POND = { halfLength: 3.05, halfWidth: 2.2, deepest: 0.34 } as const;
+export const WATER_Y = GROUND_Y + 0.03;
 const EDGE_WALK = 2.8;
 const BROAD = 1.7;
 const NARROW = 1.35;
@@ -55,6 +57,10 @@ const GLADE = { r: 2.8, depth: 9.5, fromWall: 2.2 } as const;
 const BOULES = { width: 2.6, shortest: 6, longest: 9 } as const;
 const CORNER = 8;
 const STEP = 1.2;
+
+export function wadingDepth(pond: Disc | null, x: number, z: number): number {
+  return pond ? Math.max(0, POND.deepest * (1 - ((x - pond.x) / POND.halfLength) ** 2 - ((z - pond.z) / POND.halfWidth) ** 2)) : 0;
+}
 
 function soften(corners: readonly Spot[], radius: number): Spot[] {
   const curve = corners.flatMap(([x, z], i): Spot[] => {
