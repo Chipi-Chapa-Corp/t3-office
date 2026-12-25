@@ -1,0 +1,143 @@
+import { Carver } from "../../world/carver.ts";
+import type { Vec } from "../../world/sculptor.ts";
+import { IRON, LIT, OAK } from "../../world/shopJoinery.ts";
+import { COLUMN, COLUMNS, type Edge, edgesOf, railsAt, troughsAt } from "./mallEdges.ts";
+import { DECK, ENTRANCE, holesAt, type Level, LEVELS, MALL, RAILING, VAULT, WELL } from "./mallPlan.ts";
+
+const NAVY = 0x2b3a57;
+const CREAM = 0xf1e6d0;
+const WARM = 0xffd9a0;
+const SAGE = 0x8fa58c;
+
+function slab(a: Carver, [x0, x1]: readonly [number, number], [z0, z1]: readonly [number, number], [y0, y1]: readonly [number, number], color: number, bevel = 0, finish = {}): void {
+  a.box([Math.abs(x1 - x0), Math.abs(z1 - z0), Math.abs(y1 - y0)], [(x0 + x1) / 2, -(z0 + z1) / 2, (y0 + y1) / 2], color, bevel, finish);
+}
+
+function band(a: Carver, { from, to, inward }: Edge, out: readonly [number, number], up: readonly [number, number], color: number, bevel = 0, finish = {}): void {
+  const reach = (side: 0 | 1): readonly [number, number] => (inward[side] === 0 ? [from[side], to[side]] : [from[side] + inward[side] * out[0], from[side] + inward[side] * out[1]]);
+  slab(a, reach(0), reach(1), up, color, bevel, finish);
+}
+
+function trimEdges(a: Carver, level: Level | 3): void {
+  const y = level * MALL.storey;
+  for (const edge of edgesOf(holesAt(level))) {
+    if (level === 3 && edge.inward[1] === -1) continue;
+    band(a, edge, [-0.02, 0.05], [y - MALL.slab - 0.03, y + 0.03], CREAM);
+    band(a, edge, [0.04, 0.075], [y - 0.13, y - 0.02], OAK);
+    band(a, edge, [-0.1, 0.035], [y - MALL.slab - 0.075, y - MALL.slab - 0.03], WARM, 0, LIT);
+  }
+}
+
+function railing(a: Carver, level: Level): void {
+  const y = level * MALL.storey;
+  for (const { from, to } of railsAt(level)) {
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const spot = (at: number, up: number): Vec => [from[0] + ((to[0] - from[0]) * at) / long, -(from[1] + ((to[1] - from[1]) * at) / long), y + up];
+    const posts = Math.max(1, Math.round(long / 1.3));
+    for (let i = 0; i <= posts; i += 1) {
+      const at = 0.03 + (i / posts) * (long - 0.06);
+      a.box([0.045, 0.045, RAILING - 0.04], spot(at, (RAILING - 0.04) / 2 + 0.02), NAVY);
+    }
+    a.tube([spot(0, RAILING), spot(long, RAILING)], 0.04, OAK, 6);
+    a.tube([spot(0, 0.09), spot(long, 0.09)], 0.016, NAVY, 5);
+  }
+}
+
+function columns(a: Carver, level: Level): void {
+  const [y, top] = [level * MALL.storey, (level + 1) * MALL.storey - MALL.slab];
+  for (const [x, z] of COLUMNS) {
+    a.lathe([[COLUMN, 0.16], [COLUMN, top - y - 0.24]], [x, -z, y], CREAM, 10, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN, 0], [COLUMN + 0.06, 0.1], [COLUMN + 0.22, 0.2], [COLUMN + 0.24, 0.24]], [x, -z, top - 0.24], CREAM, 10, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN + 0.05, 0], [COLUMN + 0.04, 0.17]], [x, -z, y], NAVY, 10, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN + 0.018, 0], [COLUMN + 0.018, 0.035]], [x, -z, top - 0.32], 0xc9a053, 10, { smooth: 60, isOpen: true });
+  }
+}
+
+function troughs(a: Carver, level: Level): void {
+  for (const { x, z, isAlongX } of troughsAt(level)) {
+    const y = level * MALL.storey;
+    a.box(isAlongX ? [2.1, 0.34, 0.3] : [0.34, 2.1, 0.3], [x, -z, y + 0.12], SAGE);
+    a.box(isAlongX ? [1.98, 0.24, 0.01] : [0.24, 1.98, 0.01], [x, -z, y + 0.272], 0x4a3728);
+  }
+}
+
+function vault(a: Carver): void {
+  const [half, rise] = [WELL.x1, VAULT.ridge - VAULT.spring];
+  const arch = (share: number, inset = 0): readonly [number, number] => [-Math.cos(share * Math.PI) * (half - inset), VAULT.spring + Math.sin(share * Math.PI) * (rise - inset)];
+  const [from, to] = [0.05, 23];
+  const ribs = Math.round((to - from) / VAULT.rib);
+  for (let i = 0; i <= ribs; i += 1) {
+    const y = from + ((to - from) * i) / ribs;
+    const rows = [0, 0.25].map((inset) => [-0.06, 0.06].map((wide) => Array.from({ length: 15 }, (_, k): Vec => {
+      const [x, z] = arch(k / 14, inset);
+      return [x, y + wide, z];
+    })));
+    const [outer, inner] = rows as [Vec[][], Vec[][]];
+    a.sheet([outer[0]!, inner[0]!, inner[1]!, outer[1]!], [0, y, VAULT.ridge + 9], () => ({ color: CREAM }));
+  }
+  for (let k = 0; k <= 12; k += 1) {
+    const [x, z] = arch(k / 12, 0.05);
+    a.tube([[x, from, z], [x, to, z]], k === 0 || k === 12 ? 0.07 : 0.025, k === 0 || k === 12 ? NAVY : CREAM, 5);
+  }
+  for (const side of [-1, 1]) {
+    a.box([0.16, to - from, 0.9], [side * half, (from + to) / 2, DECK + 0.45], CREAM, 0.01);
+    a.box([0.05, to - from - 0.4, 0.06], [side * (half - 0.1), (from + to) / 2, DECK + 0.72], WARM, 0, LIT);
+  }
+}
+
+function gable(a: Carver, y: number, base: number, columnsAt: readonly number[]): void {
+  const [half, rise] = [WELL.x1, VAULT.ridge - VAULT.spring];
+  for (const x of columnsAt) {
+    const top = VAULT.spring + rise * Math.sqrt(1 - (x / half) ** 2) - 0.1;
+    a.box([0.09, 0.14, top - base], [x, y, (top + base) / 2], NAVY, 0.01);
+  }
+  for (const up of [DECK, DECK + 2.45, VAULT.spring + 1.8]) {
+    if (up < base) continue;
+    const wide = up <= VAULT.spring ? half : half * Math.sqrt(1 - ((up - VAULT.spring) / rise) ** 2);
+    a.box([wide * 2, 0.1, 0.09], [0, y, up], NAVY, 0.01);
+  }
+}
+
+function streetFront(a: Carver): void {
+  const y = 0.12;
+  gable(a, y, ENTRANCE.h, [-6.4, -3.25, 0, 3.25, 6.4]);
+  for (const level of LEVELS.slice(1)) a.box([13, 0.12, 0.5], [0, y, level * MALL.storey - 0.2], CREAM, 0.02);
+  a.box([13, 0.16, 0.22], [0, y, ENTRANCE.h + 0.1], NAVY, 0.02);
+  for (const x of [ENTRANCE.x0, ENTRANCE.x1]) a.box([0.14, 0.3, ENTRANCE.h], [x, y + 0.05, ENTRANCE.h / 2], NAVY, 0.015);
+}
+
+function lamps(a: Carver): void {
+  const hang = [[-3.6, -5.4, 9.2, 0.46], [-1.3, -6.9, 10.9, 0.34], [3.1, -5.9, 11.6, 0.4], [-4.6, -11.2, 12.2, 0.3], [4.9, -13.8, 10.6, 0.46], [-4.9, -18.2, 11.3, 0.38], [4.4, -19.4, 12.1, 0.32], [1.2, -10.4, 12.6, 0.26]] as const;
+  for (const [x, z, y, r] of hang) {
+    const top = VAULT.spring + (VAULT.ridge - VAULT.spring) * Math.sqrt(1 - (x / WELL.x1) ** 2) - 0.1;
+    a.tube([[x, -z, y + r], [x, -z, top]], 0.008, IRON, 3);
+    a.ball(r, [x, -z, y], 0xffe9c4, r > 0.35 ? 3 : 2, LIT);
+    a.ring(r + 0.012, 0.016, [x, -z, y], 0xc9a053, 14, 3);
+  }
+}
+
+const trimAt = (level: Level) => () => {
+  const a = new Carver(3300 + level, 0);
+  if (level > 0) {
+    trimEdges(a, level);
+    railing(a, level);
+    troughs(a, level);
+  }
+  columns(a, level);
+  return a;
+};
+
+export const TRIM_PROPS: Readonly<Record<string, () => Carver>> = {
+  mall_trim_0: trimAt(0),
+  mall_trim_1: trimAt(1),
+  mall_trim_2: trimAt(2),
+  mall_vault: () => {
+    const a = new Carver(3310, 0);
+    vault(a);
+    trimEdges(a, 3);
+    gable(a, -WELL.z0 - 0.1, DECK, [-6.4, -3.25, -1.15, 1.15, 3.25, 6.4]);
+    streetFront(a);
+    lamps(a);
+    return a;
+  },
+};

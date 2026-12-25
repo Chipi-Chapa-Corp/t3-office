@@ -1,0 +1,1 @@
+function e(e){let[t,n]=[0x811c9dc5,461845907];for(let r of e)t=Math.imul(t^r.codePointAt(0),16777619)>>>0,n=Math.imul(n^t,0x5bd1e995)>>>0;return t.toString(36)+n.toString(36)}export{e as t};

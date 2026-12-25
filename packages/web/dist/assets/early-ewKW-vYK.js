@@ -1,0 +1,1 @@
+import{n as e,o as t,u as n}from"./opening-DwDpLSH6.js";if(!window.__T3_OFFICE_HOT__){e();let r=new t().rememberedIdentity();r&&n(r)}
