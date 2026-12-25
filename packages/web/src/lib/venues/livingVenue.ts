@@ -18,7 +18,7 @@ import { BLOCK_Y } from "../world/levels.ts";
 import { type Placement, type Quad, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import { behindWalls } from "../world/shopRooms.ts";
+import { behindWalls, RoomAir } from "../world/roomLight.ts";
 import { Site } from "../world/site.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { wrapTown } from "../world/townMesh.ts";
@@ -34,6 +34,7 @@ const REACHES = { down: 0.3, up: 2.2 } as const;
 const TURNING_ROUND = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
+const BOARDS = 0x8a6a4c;
 
 export interface Visitor {
   readonly id: string;
@@ -164,6 +165,7 @@ export class LivingVenue {
   readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: Lamp[];
+  readonly #air: RoomAir;
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   #benches: BenchStore;
@@ -184,6 +186,7 @@ export class LivingVenue {
     this.#keys = keys;
     this.#batch = batch;
     this.#fixtures = [batch, ...around];
+    this.#air = new RoomAir({ ...stance, ...room }, { wall: room.paint, floor: BOARDS });
     this.#lamps = lights.map(({ at, within, ...light }) => ({ ...light, ...behindWalls(roomAround(stance, room, within)), ...this.#toWorld(at) }));
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
@@ -195,6 +198,10 @@ export class LivingVenue {
 
   get lamps(): readonly Lamp[] {
     return this.#lamps;
+  }
+
+  lightAt(daylight: number): readonly Lamp[] {
+    return [...this.#lamps, ...this.#air.lightAt(daylight)];
   }
 
   get direction(): Direction | null {

@@ -164,10 +164,10 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.#open.shops.coverAt(x, z, y) ?? this.#open.houses.coverAt(x, z, y));
   }
 
-  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
+  lampsNear(x: number, z: number, y: number, daylight: number): readonly Lamp[] {
     const { shops } = this.#open;
     const beyondShops = shops.premisesAt(x, z, y) ? null : shops.venues.livingAt({ x, y, z });
-    return isInCellar(this.plan.cellar, x, z, y) ? this.cellarParty.lamps : [...shops.lampsNear(x, z, y), ...this.#open.houses.lampsNear(x, z, y), ...(beyondShops?.lamps ?? [])];
+    return isInCellar(this.plan.cellar, x, z, y) ? this.cellarParty.lamps : [...shops.lampsNear(x, z, daylight), ...this.#open.houses.lampsNear(x, z, y, daylight), ...(beyondShops?.lamps ?? [])];
   }
 
   rainCoverAt({ x, y, z }: THREE.Vector3): Cover {

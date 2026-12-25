@@ -18,12 +18,12 @@ import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
-import { BLOCK_Y } from "./levels.ts";
 import { type Building, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
 import type { Hall } from "./halls.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
+import { dimmed, hungIn, lampsIn, RoomAir } from "./roomLight.ts";
 import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
 import { emptyFlatsIn, flatsIn } from "../homes/flats/index.ts";
@@ -34,6 +34,7 @@ import { Venues } from "../venues/venues.ts";
 const DETAIL_REACH = 15;
 const WARES_REACH = 24;
 const OPEN_ANGLE = 1.42;
+const LIT_WITHIN = 56;
 const BLIND_ROLLS_FOR = 0.9;
 const ROLLED_UP = 0.04;
 const STEEL_FRAME = 0x23272e;
@@ -107,6 +108,9 @@ export class Shops extends ShopRooms {
   readonly #curtains: readonly Pick<Blind, "shop" | "long" | "placement">[];
   readonly #blinds: readonly Blind[];
   readonly #isDetailed: boolean[];
+  readonly #lamps: readonly (readonly Lamp[])[];
+  readonly #air: readonly RoomAir[];
+  readonly #hallLamps: readonly (readonly Lamp[])[];
   #goods: KitBatch | null = null;
   #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
@@ -133,6 +137,9 @@ export class Shops extends ShopRooms {
       ...this.#curtains.map((blind, i) => ({ ...blind, index: owners.length + i })),
     ].map((blind) => ({ ...blind, down: this.venues.isAtHand(blind.shop) ? 0 : 1 }));
     this.#isDetailed = this.list.map(() => true);
+    this.#air = this.list.map((shop) => new RoomAir(shop, { wall: shop.decor.wall, floor: shop.decor.ground }));
+    this.#hallLamps = this.halls.map(lampsIn);
+    this.#lamps = this.list.map((shop, i) => hungIn(shop, fittings[i]!.map(({ placement }) => placement)));
   }
 
   postIn(shop: Shop | Hall): Stance | null {
@@ -144,20 +151,19 @@ export class Shops extends ShopRooms {
     return this.venues.notesIn(hall);
   }
 
-  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
-    const room = this.premisesAt(x, z, y);
-    const venue = room && this.venues.livingIn(room);
-    if (venue) return venue.lamps;
-    if (!room) return [...this.#lampsBehindWindow(x, z, y), ...this.halls.flatMap((hall) => this.venues.livingIn(hall)?.lamps ?? [])];
-    const lamps = super.lampsNear(x, z, y);
-    const cinema = this.#cinemas.find(({ shop }) => shop === room);
-    return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
+  lampsNear(x: number, z: number, daylight: number): readonly Lamp[] {
+    const isNear = (room: Shop | Hall): boolean => Math.hypot(room.x - x, room.z - z) < LIT_WITHIN;
+    return [
+      ...this.list.flatMap((shop, i) => (isNear(shop) ? this.#lightOf(shop, this.#lamps[i]!, this.#air[i]!.lightAt(daylight)) : [])),
+      ...this.halls.flatMap((hall, i) => (isNear(hall) ? (this.venues.livingIn(hall)?.lightAt(hall.plan.entrance === 0 ? daylight : 0) ?? this.#hallLamps[i]!) : [])),
+    ];
   }
 
-  #lampsBehindWindow(x: number, z: number, y: number): readonly Lamp[] {
-    const seen = this.windowAt(x, z, y);
-    const venue = seen && this.venues.livingIn(seen.shop);
-    return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];
+  #lightOf(shop: Shop, lamps: readonly Lamp[], air: readonly Lamp[]): readonly Lamp[] {
+    const venue = this.venues.livingIn(shop);
+    const cinema = this.#cinemas.find((own) => own.shop === shop);
+    if (venue) return [...venue.lamps, ...air];
+    return cinema ? [...dimmed(lamps, cinema.houseLight), ...dimmed(air, cinema.airLight), cinema.screenLamp] : [...lamps, ...air];
   }
 
   runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {

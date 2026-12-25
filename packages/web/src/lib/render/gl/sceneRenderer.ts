@@ -6,6 +6,7 @@ import { GlState, type WebGL } from "./glState.ts";
 import { readerOf } from "./materialReaders.ts";
 import { SceneProgram } from "./program.ts";
 import { lampVolumeUniforms } from "../lampVolume.ts";
+import { paneSunUniforms } from "../paneSun.ts";
 import { PAINTED_FRAGMENT } from "./paintedLight.ts";
 import { describeShader, hasBatchColors, isLitMaterial, type RawShader } from "./shaderSource.ts";
 import { TargetStore } from "./targets.ts";
@@ -802,7 +803,7 @@ export class SceneRenderer {
     if (id === undefined) throw new Error(`Unsupported material ${material.type}`);
     const { vertexShader, fragmentShader } = THREE.ShaderLib[id];
     const shader = isLitMaterial(material)
-      ? { uniforms: { ...lampVolumeUniforms } as Uniforms, vertexShader, fragmentShader: PAINTED_FRAGMENT }
+      ? { uniforms: { ...lampVolumeUniforms, ...paneSunUniforms } as Uniforms, vertexShader, fragmentShader: PAINTED_FRAGMENT }
       : { uniforms: {} as Uniforms, vertexShader, fragmentShader };
     material.onBeforeCompile(
       shader as unknown as THREE.WebGLProgramParametersWithUniforms,

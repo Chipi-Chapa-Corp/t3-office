@@ -35,6 +35,7 @@ export const kitUniforms = {
 const HEAD = `
 #undef FLAT_SHADED
 #define HAS_NORMAL
+#define HAS_FINISH
 `;
 
 export const VERTEX_HEAD = `
@@ -203,9 +204,10 @@ if (fract(vState) > 0.0) {
   kitGlow += fract(vState) * (kitTone * 0.42 + vec3(1.0, 0.5, 0.12) * edge * 1.3) * mix(1.0, 0.7, uNight);
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
-kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
+float afar = uLamplight * beyondLamps(vSpot);
+kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * 0.42 * afar) * houseLight;
 kitTone *= mix(uUnlitTone, 1.0, houseLight);
-warmth = 0.9 * uLamplight;
+warmth = 0.9 * afar;
 float isInside = isSeenThroughCut(vSpot) * step(whole + vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
 kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
 kitGlow *= 1.0 - isInside;

@@ -13,7 +13,7 @@ import { dimHall } from "../houseLights.ts";
 import type { KitBatch } from "../kitBatch.ts";
 import { boundsOf, type Placement, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
-import { behindWalls, lampsIn } from "../shopRooms.ts";
+import { behindWalls, dimmed, lampsIn } from "../roomLight.ts";
 import { furnishCellar } from "./cellarFittings.ts";
 import { type CellarDeed, CellarHandles, leverMatrix, type Pulling, smooth } from "./cellarHandles.ts";
 import { type Cellar, collideCellar, isBelowStreet, isInCellar } from "./cellarPlan.ts";
@@ -88,6 +88,7 @@ export class CellarParty implements Concert {
   #posed: CellarState | null = null;
   #toldAt = 0;
   #breaths = 0;
+  readonly #workLamps: readonly Lamp[];
   #lamps: readonly Lamp[];
   broadcasts: readonly Broadcast[] = [];
   breath: Breath | null = null;
@@ -99,7 +100,8 @@ export class CellarParty implements Concert {
     this.#hall = boundsOf(cellar, [-cellar.halfWidth - 0.02, cellar.halfWidth + 0.02], [cellar.back - 0.02, 0]);
     this.#lights = new PartyLights(cellar);
     this.#handles = new CellarHandles(cellar, furnishCellar(cellar));
-    this.#lamps = lampsIn(cellar);
+    this.#workLamps = lampsIn(cellar);
+    this.#lamps = this.#workLamps;
     this.#ahead = new THREE.Vector3(0, 0, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, cellar.rotY);
     this.root.add(this.#lights.root, this.#steam.mesh);
   }
@@ -139,7 +141,7 @@ export class CellarParty implements Concert {
   }
 
   live({ board, selfId, now, listener, eye, sounds }: PartyFrame): void {
-    const elapsed = (now - this.#now) / 1000;
+    const elapsed = Math.max(0, now - this.#now) / 1000;
     [this.#state, this.#now, this.#pulling] = [board.state, now, selfId ? { board, selfId } : null];
     const { light, ball, fog, music, steam } = this.#state;
     const dark = smooth(shareOf("light", light, now));
@@ -257,9 +259,8 @@ export class CellarParty implements Concert {
   }
 
   #lampsDuring(dark: number, beat: number): Lamp[] {
-    const work = lampsIn(this.#cellar).map((lamp) => ({ ...lamp, strength: lamp.strength * (1 - dark) }));
     const party = poolsAt(this.#cellar, { beat, dark }).map(({ x, z, color, strength }) => ({ ...behindWalls(this.#cellar), ...toWorldSpot(this.#cellar, x, z), y: this.#cellar.y + POOL_LAMP.height, reach: POOL_LAMP.reach, color, strength: POOL_LAMP.strength * strength }));
-    return [...work, ...party].filter(({ strength }) => strength > 0);
+    return [...dimmed(this.#workLamps, THREE.MathUtils.lerp(1, DARK, dark)), ...party];
   }
 
   #ring(sounds: OfficeSoundEngine): void {

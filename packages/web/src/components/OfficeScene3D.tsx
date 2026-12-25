@@ -5539,7 +5539,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        for (const lamp of gate.living?.lamps ?? ext?.lampsNear(selfWX, selfWZ, selfLevel) ?? []) {
+        for (const lamp of gate.living?.lamps ?? ext?.lampsNear(selfWX, selfWZ, selfLevel, dayFactor * (1 - 0.45 * rainFactor)) ?? []) {
           lampVolume.shine(lamp);
         }
           if (isInCabin()) lampVolume.shine({ x: selfWX, y: CABIN_LAMP.height, z: selfWZ, color: CABIN_LAMP.color, reach: CABIN_LAMP.reach, decay: 1.3, strength: CABIN_LAMP.strength * warmBoost });

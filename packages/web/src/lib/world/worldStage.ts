@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
+import { letSunInto } from "../render/paneSun.ts";
 import { type OfficeLayout, type PlacedFurniture, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
@@ -46,6 +47,7 @@ import { Residents } from "../venues/residents.ts";
 import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
 import type { QuarterStage } from "./quarters/quarterStage.ts";
+import { sunniestNear } from "./shopRooms.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -235,6 +237,7 @@ export class WorldStage {
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
     if (cellar?.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
+    letSunInto(...sunniestNear(shops.list, frame.focus));
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     this.#runEggs(frame, dt);

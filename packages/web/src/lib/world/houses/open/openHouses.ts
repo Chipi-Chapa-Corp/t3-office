@@ -4,7 +4,7 @@ import { type FloorPlan, STEP } from "../../floors.ts";
 import { BLOCK_Y } from "../../levels.ts";
 import { boundsOf, type Building, type Footing, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "../../plan.ts";
 import { SHOP } from "../../shopPlan.ts";
-import { behindWalls } from "../../shopRooms.ts";
+import { behindWalls, RoomAir } from "../../roomLight.ts";
 import { joineryOf } from "../../site.ts";
 import { floorHouse } from "../houseFloors.ts";
 import { type Doorway, type Flat, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
@@ -15,6 +15,7 @@ import { HouseDoor } from "./houseDoor.ts";
 
 const HALFWAY_UP = 1.3;
 const DOORSTEP = 0.1;
+const TONES = { wall: 0xe8dcc6, floor: 0xa8835c } as const;
 const LAMP = { under: 0.35, reach: 5.5, color: 0xffd9a0, strength: 2.6 } as const;
 
 export class OpenHouse {
@@ -24,6 +25,7 @@ export class OpenHouse {
   readonly rooms: readonly Room[];
   readonly #stairs: readonly Room[];
   readonly #walls: ReturnType<typeof behindWalls>;
+  readonly #air: readonly RoomAir[];
   readonly #cover: Quad;
 
   constructor(
@@ -36,6 +38,7 @@ export class OpenHouse {
     this.rooms = plan.storeys.map(({ y, height }) => ({ x, y: BLOCK_Y + y, z, rotY, building, halfWidth, back, height, canopy: SHOP.canopy }));
     const [ground, top] = [this.rooms[0]!, this.rooms.at(-1)!];
     this.#walls = behindWalls({ ...ground, height: top.y + top.height - ground.y });
+    this.#air = this.rooms.map((room) => new RoomAir(room, TONES, 0));
     const { x0, x1, z1 } = plan.stair;
     this.#stairs = this.rooms.map((room, storey) => {
       const front = storey === 0 ? 0 : z1 + PARTITION - SHOP.front;
@@ -73,11 +76,12 @@ export class OpenHouse {
     return this.#cover;
   }
 
-  lampsOn(storey: number): Lamp[] {
+  lampsOn(storey: number, daylight: number): Lamp[] {
     const { stair, storeys } = this.plan;
     const { y, height } = storeys[storey]!;
     const { under, ...lamp } = LAMP;
-    return stair.halls.filter((hall) => hall.storey === storey).map(({ x0, x1, z0, z1 }) => ({ ...lamp, ...this.#walls, ...toWorldSpot(this.building, (x0 + x1) / 2, (z0 + z1) / 2), y: BLOCK_Y + y + height - under }));
+    const lamps = stair.halls.filter((hall) => hall.storey === storey).map(({ x0, x1, z0, z1 }) => ({ ...lamp, ...this.#walls, ...toWorldSpot(this.building, (x0 + x1) / 2, (z0 + z1) / 2), y: BLOCK_Y + y + height - under }));
+    return [...lamps, ...this.#air.flatMap((air) => air.lightAt(daylight))];
   }
 
   stepDoors(actors: readonly DoorActorProximity[], isLocked: (flat: Flat) => boolean, dt: number): void {
@@ -112,8 +116,8 @@ export class OpenHouses {
     return this.#at(x, z, y, ({ cover }) => cover);
   }
 
-  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
-    return this.#at(x, z, y, (house, storey) => house.lampsOn(storey)) ?? [];
+  lampsNear(x: number, z: number, y: number, daylight: number): readonly Lamp[] {
+    return this.#at(x, z, y, (house, storey) => house.lampsOn(storey, daylight)) ?? [];
   }
 
   follow(before: OpenHouses, { x, y, z }: Pick<Stance, "x" | "y" | "z">): Pick<Footing, "x" | "z"> | null {

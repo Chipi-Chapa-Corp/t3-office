@@ -1,14 +1,14 @@
 import { BOARDS, FILM_TITLE } from "./cityPlan.ts";
 import type { Finish, Masonry, Opening } from "./masonry.ts";
+import type { Panes } from "../render/paneSun.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
+import { cellCentre, DOOR, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
 import { DOOR_ZONE, joineryOf, type Site, TRIM } from "./site.ts";
 
 export const SIGN_ROW = 1 / (BOARDS.length + 1);
 const IRON = 0x23272e;
 const HEAD = DOOR.h;
-const TRANSOM = 1.98;
 const SILL = 0.2;
 const BEAM_STEP = 1.25;
 const CEILING = 0xcfc6b6;
@@ -40,13 +40,10 @@ function doorway({ stone, glass }: Site, { x, w }: Opening, color: number): void
   glass.upright(x - w / 2 + DOOR.jamb, x + w / 2 - DOOR.jamb, DOOR.leaf + SHOP.floor + 0.09, HEAD - 0.09, DOOR.z, { kind: "plain", color: 0xffffff });
 }
 
-function shopWindow({ stone, glass }: Site, { x, y, w, h, arch = 0 }: Opening, style: FrontStyle, color: number): void {
-  const z = -0.1;
+function shopWindow({ stone, glass }: Site, { x, y, w, h }: Opening, { bars, rails, glass: z }: Panes, color: number): void {
   const bar = (at: number, from: number, width: number, tall: number, deep: number) => stone.box(at, from, z, width, tall, deep, color);
-  const bars = style === "steel" ? Math.max(3, Math.round(w / 0.5)) : w > 1.7 ? 2 : 1;
   for (let i = 1; i < bars; i += 1) bar(x - w / 2 + (w * i) / bars, y, 0.045, h, 0.06);
-  const rails = style === "steel" ? [y + h * 0.36, y + h * 0.7] : arch > 0 ? [y + h - arch - 0.05] : [TRANSOM];
-  for (const rail of rails) bar(x, rail, w, 0.055, 0.07);
+  for (const rail of new Set(rails)) bar(x, rail + SHOP.floor, w, 0.055, 0.07);
   for (const side of [-1, 1]) bar(x + side * (w / 2 - 0.03), y, 0.06, h, 0.08);
   bar(x, y, w, 0.07, 0.1);
   glass.upright(x - w / 2, x + w / 2, y, y + h, z, { kind: "plain", color: 0xffffff });
@@ -57,23 +54,21 @@ export function raiseShopfront(site: Site, b: Building): void {
   const { stone } = site;
   const rnd = seeded(b.seed + 5);
   const shop = planShop(b);
-  const { style, cells, bay, door } = shop;
+  const { style, cells, bay, door, panes } = shop;
   const joinery = joineryOf(b);
   const isTimber = style === "timber";
   const front = isTimber ? joinery : style === "steel" ? 0x2c3038 : wall === "stone" ? color : 0xcfc5b3;
   const frame = style === "steel" ? IRON : joinery;
-  const gap = isTimber ? 0.26 : style === "steel" ? 0.16 : 0.5;
   const openings = Array.from({ length: cells }, (_, cell): Opening => {
     const x = cellCentre(shop, cell);
     if (cell === door) return { x, y: 0, w: DOOR.w, h: HEAD };
-    const base = isTimber ? 0.55 : style === "steel" ? 0.24 : 0.42;
-    const span = bay - gap;
-    return { x, y: base, w: span, h: HEAD - base, arch: style === "arches" ? Math.min(0.62, span / 2) : 0 };
+    const base = panes.base + SHOP.floor;
+    return { x, y: base, w: panes.width, h: HEAD - base, arch: panes.arch };
   });
   stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, openings, { kind: style === "arches" ? "stone" : "plain", color: front, plan: [99, 99, 1, 0] }, { depth: REVEAL, color: frame });
   openings.forEach((opening, cell) => {
     if (cell === door) return doorway(site, opening, frame);
-    shopWindow(site, opening, style, frame);
+    shopWindow(site, opening, panes, frame);
     if (isTimber) for (const side of [-1, 1]) stone.relief(opening.x + side * opening.w * 0.25, 0.14, opening.w * 0.42, 0.3, 0.035, joinery);
     if (style === "arches") stone.archway(opening, 0.14, 0.06, TRIM);
   });

@@ -94,9 +94,10 @@ describe("a hall larger than a shop", () => {
     const ask = ([across, out, up]: readonly [number, number, number]) => {
       const { x, z } = toWorldSpot(hall, across, out);
       const y = hall.y + up;
-      return [place.roomAt(x, z, y), place.shops.coverAt(x, z, y) !== null, place.shops.lampsNear(x, z, y).length > 0, place.isTiledAt(x, z, y)];
+      return [place.roomAt(x, z, y), place.shops.coverAt(x, z, y) !== null, place.isTiledAt(x, z, y)];
     };
-    for (const spot of [[0, -1, HALL.drop], [3, -22, 0], [-4, -8, 0], [0, -15, 4]] as const) expect(ask(spot)).toEqual([hall, true, true, true]);
+    for (const spot of [[0, -1, HALL.drop], [3, -22, 0], [-4, -8, 0], [0, -15, 4]] as const) expect(ask(spot)).toEqual([hall, true, true]);
+    expect(new Shops([house], []).lampsNear(hall.x, hall.z, 1).filter(({ room }) => room!.floor === hall.y).length).toBeGreaterThan(0);
     for (const spot of [[0, 0.5, HALL.drop], [HALL.halfWidth + 0.5, -8, 0], [0, HALL.back - 0.5, 0], [0, -8, HALL.height + 1]] as const) expect(ask(spot)[0]).toBeNull();
     expect(hallPremisesOf([hall])).toMatchObject([{ key: hall, name: "lanes", room: { front: HALL.front, back: HALL.back, doorX: DOOR.x } }]);
   });

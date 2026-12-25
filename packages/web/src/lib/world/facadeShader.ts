@@ -199,9 +199,9 @@ if (kind >= ${FACADE.inside} && kind <= ${FACADE.tiles}) {
     lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
   }
   float houseLight = houseLightAt(vSpot.xz);
-  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
+  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * 0.5 * houseLight * beyondLamps(vSpot);
   tone *= mix(uUnlitTone, 1.0, houseLight);
-  warmth = 0.9;
+  warmth = 0.9 * beyondLamps(vSpot);
 }
 if (isWall) {
   vec3 trim = kind == ${FACADE.stucco} || kind == ${FACADE.clapboard} ? base * 1.12 + 0.05 : vec3(0.80, 0.74, 0.64);

@@ -1,26 +1,29 @@
-import type { Lamp } from "../render/lampVolume.ts";
+import * as THREE from "three";
 import type { SharedNotes } from "../venues/venue.ts";
 import { type FloorPlan, STEP } from "./floors.ts";
 import { coverOf, type Hall, isInHall, planHalls } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
-import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
-const LOOKS_IN_FROM = 7;
-const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
-
-export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "height">): Pick<Lamp, "decay" | "room"> {
-  const { rotY, halfWidth, back, height, y } = room;
-  return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
-}
-
-export function lampsIn(room: Omit<Room, "building" | "canopy">): Lamp[] {
-  const { height, ...lamp } = LAMPLIGHT;
-  return [0.3, 0.75].map((share) => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
-}
+const SUN_SEEN_FROM = 18;
+const SUN_FADES_OVER = 6;
+const HANDOVER = 1.5;
 
 const isOnStoreyOf = (room: Room, y: number): boolean => y >= room.y - STEP && y <= room.y + room.height;
+
+export function sunniestNear(shops: readonly Shop[], { x, z }: Pick<THREE.Vector3, "x" | "z">): readonly [room: Shop | null, share: number] {
+  const awayFrom = (shop: Shop): number => {
+    const { across, out } = toLocalSpot(shop, x, z);
+    return Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out, shop.back - out));
+  };
+  const [nearest, next] = shops.map((shop) => ({ shop, away: awayFrom(shop) })).toSorted((a, b) => a.away - b.away);
+  if (!nearest) return [null, 0];
+  if (nearest.away === 0) return [nearest.shop, 1];
+  const lead = next ? next.away - nearest.away : HANDOVER;
+  return [nearest.shop, THREE.MathUtils.smoothstep(lead, 0, HANDOVER) * THREE.MathUtils.smoothstep(SUN_SEEN_FROM - nearest.away, 0, SUN_FADES_OVER)];
+}
 
 export class ShopRooms {
   readonly list: readonly Shop[];
@@ -58,22 +61,8 @@ export class ShopRooms {
     return this.halls.map((hall) => hall.plan.floors(hall, this.notesIn(hall)));
   }
 
-  windowAt(x: number, z: number, y = BLOCK_Y): { readonly shop: Shop; readonly closeness: number } | null {
-    const inFront = this.list.flatMap((shop) => {
-      const { across, out } = toLocalSpot(shop, x, z);
-      const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out));
-      return out > SHOP.front && away < LOOKS_IN_FROM && isOnStoreyOf(shop, y) ? [{ shop, closeness: 1 - away / LOOKS_IN_FROM }] : [];
-    });
-    return inFront.toSorted((a, b) => b.closeness - a.closeness)[0] ?? null;
-  }
-
   coverAt(x: number, z: number, y = BLOCK_Y): Quad | null {
     const room = this.premisesAt(x, z, y);
     return room && this.#covers.get(room)!;
-  }
-
-  lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
-    const room = this.premisesAt(x, z, y);
-    return room ? lampsIn(room) : [];
   }
 }

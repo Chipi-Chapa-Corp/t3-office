@@ -12,7 +12,7 @@ import { Kit } from "../kitMesh.ts";
 import { LightField } from "../lightField.ts";
 import { PaintPass } from "../paintPass.ts";
 import type { Placement } from "../plan.ts";
-import { lampsIn } from "../shopRooms.ts";
+import { lampsIn } from "../roomLight.ts";
 import { Sky } from "../sky.ts";
 import { THEME } from "../theme.ts";
 import { carveGallery, type Exhibit } from "./gallery.ts";
