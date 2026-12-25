@@ -134,6 +134,29 @@ function openThroughVersions(): Plugin {
   };
 }
 
+const [OFFICE, EARLY] = ["src/main.tsx", "src/early.ts"].map((file) => path.resolve(import.meta.dirname, file)) as [string, string];
+const startModules = new Map<string, "opening" | "office">();
+
+interface ModuleGraph {
+  getModuleInfo(id: string): Rollup.ModuleInfo | null;
+}
+
+function modulesOf(id: string, graph: ModuleGraph, found = new Set<string>()): ReadonlySet<string> {
+  if (found.has(id)) return found;
+  found.add(id);
+  for (const imported of [...graph.getModuleInfo(id)!.importedIds]) modulesOf(imported, graph, found);
+  return found;
+}
+
+function startChunkOf(id: string, graph: ModuleGraph): "opening" | "office" | null {
+  if (startModules.size === 0) {
+    for (const module of modulesOf(OFFICE, graph)) startModules.set(module, "office");
+    for (const module of modulesOf(EARLY, graph)) startModules.set(module, "opening");
+    for (const entry of [OFFICE, EARLY]) startModules.delete(entry);
+  }
+  return startModules.get(id) ?? null;
+}
+
 export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
@@ -143,30 +166,24 @@ export default defineConfig({
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
     rolldownOptions: {
-      input: { index: path.resolve(import.meta.dirname, "index.html"), early: path.resolve(import.meta.dirname, "src/early.ts"), open: path.resolve(import.meta.dirname, "src/open.ts") },
+      input: { index: path.resolve(import.meta.dirname, "index.html"), early: EARLY, open: path.resolve(import.meta.dirname, "src/open.ts") },
       preserveEntrySignatures: "exports-only",
       output: {
         charset: "ascii",
-        manualChunks(id) {
-          if (id.includes("node_modules/three/")) return "vendor-three";
-          if (id.includes("node_modules/zod/") || (id.includes("packages/protocol/src/") && !id.includes("/bowling/"))) return "protocol";
-          if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
-            return "vendor-react";
-          }
-          if (
-            id.includes("node_modules/react-markdown/") ||
-            id.includes("node_modules/remark-") ||
-            id.includes("node_modules/unified/") ||
-            id.includes("node_modules/mdast-") ||
-            id.includes("node_modules/micromark")
-          ) {
-            return "vendor-markdown";
-          }
-          return undefined;
+        codeSplitting: {
+          groups: [
+            { name: "vendor-three", test: /node_modules\/three\// },
+            { name: "protocol", test: /node_modules\/zod\/|packages\/protocol\/src\/(?!.*\/bowling\/|bowling\/)/ },
+            { name: "vendor-react", test: /node_modules\/react(-dom)?\// },
+            { name: "vendor-markdown", test: /node_modules\/(react-markdown\/|remark-|unified\/|mdast-|micromark)/ },
+            { name: (id, graph) => (startChunkOf(id, graph) === "opening" ? "opening" : null) },
+            { name: startChunkOf },
+          ],
         },
       },
     },
   },
+  worker: { rolldownOptions: { output: { charset: "ascii" } } },
   server: {
     port: 5173,
     proxy: {

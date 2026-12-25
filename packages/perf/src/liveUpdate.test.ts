@@ -59,11 +59,11 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
 function deployNextFrontend(name: string): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-  const entry = path.basename(manifest.entryJs, ".js");
   const assets = path.join(live, "assets");
   const scripts = fs.readdirSync(assets).filter((file) => file.endsWith(".js"));
   const codeOf = (script: string) => fs.readFileSync(path.join(assets, script), "utf8");
-  const changed = new Set([entry]);
+  const office = scripts.find((script) => script.startsWith("office-"))!;
+  const changed = new Set([path.basename(office, ".js")]);
   for (const chunk of changed) for (const script of scripts) if (codeOf(script).includes(`${chunk}.js`)) changed.add(path.basename(script, ".js"));
   const rename = (text: string) => [...changed].reduce((renamed, chunk) => renamed.replaceAll(`${chunk}.js`, `${chunk}-${name}.js`), text);
   for (const chunk of changed) fs.writeFileSync(path.join(assets, `${chunk}-${name}.js`), rename(codeOf(`${chunk}.js`)));
