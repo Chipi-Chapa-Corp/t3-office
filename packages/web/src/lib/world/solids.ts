@@ -27,8 +27,6 @@ export const LOOSE_PROPS: ReadonlySet<string> = new Set(["lantern", "pavement_me
 export const COLLIDED_BY_THE_LAYOUT: ReadonlySet<string> = new Set(["vakhter_booth", "vakhter_desk"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
-const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
-const STAIRS = { front: 3.1, share: 0.6 } as const;
 const WALL_TOP = 6;
 const FRONT_RELIEF = 0.14;
 const CHURCH_SILL = 0.2;
@@ -112,14 +110,6 @@ function collideBuilding(building: Building): Collider[] {
     ];
   }
   const body = collideBlock(building, -w / 2, w / 2, -d - BACK_RELIEF, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
-  if (kind === "civic") {
-    const side = w / 2 + CIVIC_PORCH.extraWidth;
-    return [
-      collideBlock(building, -side, side, -d - CIVIC_PORCH.extraWidth, CIVIC_PORCH.front, 0.5),
-      collideBlock(building, (-w * STAIRS.share) / 2, (w * STAIRS.share) / 2, CIVIC_PORCH.front, STAIRS.front, 0.42),
-      body,
-    ];
-  }
   if (kind === "shop" && sign < 0) {
     return [body, ...collideStoop(building)];
   }

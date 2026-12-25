@@ -269,19 +269,19 @@ export class TownPlan implements Relief {
       this.entrances.push(...hall.plan.entrances.map((doorX) => ({ ...hall, doorX })));
       for (const pit of pitsOf(hall)) this.surfaces.dig(pit);
     }
-    if (building.sign < 0 && building.kind !== "civic") return;
+    if (building.sign < 0) return;
     const reach = building.w * 0.6;
     this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
   }
 
   landmark(kind: LandmarkKind | AccentKind, x: number, z: number, rotY: number, w: number, d: number, color: number): Building {
-    const building: Building = { ...designPlot("civic", this.rnd), kind, x, z, rotY, w, d, color };
+    const building: Building = { ...designPlot("cinema", this.rnd), wall: "stone", sign: -1, kind, x, z, rotY, w, d, color };
     this.buildings.push(building);
     return building;
   }
 
   gate(name: Gate, x: number, z: number, rotY: number): void {
-    const gate: Building = { ...designPlot("civic", this.rnd), kind: "gate", x, z, rotY, w: 9.2, d: 3.6, color: 0xb98767, sign: BOARDS.indexOf(name) };
+    const gate: Building = { ...designPlot("cinema", this.rnd), wall: "stone", kind: "gate", x, z, rotY, w: 9.2, d: 3.6, color: 0xb98767, sign: BOARDS.indexOf(name) };
     this.buildings.push(gate);
   }
 

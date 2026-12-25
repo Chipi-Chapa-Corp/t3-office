@@ -17,7 +17,7 @@ const HANDS_APART = 0.28;
 const FLAT_HAND = 0.1;
 const HAND = 0.05;
 const EDGE = 0.035;
-const LOOSELY = 0.004;
+const LOOSELY = 0.007;
 const STUMBLED_OVER = 0.3;
 const CANOPY_GIVES = 0.3;
 const ARM_DOWN: Vec = [-0.36, 0.9, 0.12];
@@ -45,13 +45,13 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
   "round the body": ({ size: [, h], girth: { at, half } }) => ({
     at: [-0.2, ELBOW_HEIGHT - at[1], 0.34],
     turn: [0, 0, 0],
-    hands: [clasp([...at], half[0], [-1, 0, 0], [0, 0, 1]), null],
+    hands: [clasp([...at], half[0] + LOOSELY,[-1, 0, 0], [0, 0, 1]), null],
     view: { at: [-0.18, -0.17 - h * 0.6, 0.46], turn: [0, 0, 0] },
   }),
   "at the side": ({ size: [, h, d], girth: { at, outside } }) => ({
     at: [-0.2, ELBOW_HEIGHT - at[1], 0.3 + d * 0.2],
     turn: [0, 0, 0],
-    hands: [{ at: outside, palm: [1, 0, 0], fingers: [0, 0, 1], fold: FLAT_HAND }, null],
+    hands: [{ at: [outside[0] - LOOSELY, outside[1], outside[2]], palm: [1, 0, 0], fingers: [0, 0, 1], fold: FLAT_HAND }, null],
     view: { at: [-0.18, -0.17 - h * 0.6, 0.44 + d * 0.3], turn: [0, 0.2, 0] },
   }),
   "like a staff": ({ girth: { at, half } }) => ({

@@ -1,6 +1,7 @@
 import type { Trade } from "../world/trades.ts";
 import { BOWLING_HALL } from "./bowling/hallPlan.ts";
 import type { HallPlan } from "./hall.ts";
+import { LIBRARY_HALL } from "./library/hallPlan.ts";
 import { MALL_HALL } from "./mall/mallHall.ts";
 import { PET_SHOP } from "./pets/sizes.ts";
 import { POTTERY_HALL } from "./pottery/hallPlan.ts";
@@ -26,6 +27,7 @@ export const VENUES: readonly VenueFront[] = [
   { name: "pets", trade: "PETS", hall: planStorefront(PET_SHOP) },
   { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },
   { name: "mall", trade: "THE LANTERN", hall: MALL_HALL },
+  { name: "library", trade: "LIBRARY", hall: LIBRARY_HALL },
 ];
 
 export function venueOf(trade: Trade): VenueFront | undefined {

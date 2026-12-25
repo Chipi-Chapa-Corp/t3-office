@@ -9,7 +9,7 @@ import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
 import { BACK_REVEAL } from "../yard.ts";
 import { WHITE } from "../ornaments.ts";
-import { thingsIn } from "./hallThings.ts";
+import { isLeftFree, thingsIn } from "./hallThings.ts";
 
 const PLASTER = 0xe6dcc6;
 const CEILING = 0xf2ece0;
@@ -172,9 +172,9 @@ function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void 
       const isHere = door !== entry && door.storey === storey && Math.abs(door.x - (side === "left" ? x0 : x1)) < PARTITION && door.z > from.z0 && door.z < from.z1;
       return isHere ? [{ x: side === "left" ? from.z1 - door.z : door.z - from.z0, y: 0, w: door.w, h: door.h, depth: PARTITION }] : [];
     });
-  const isLeftFree = doorsOn(stair.lowest, "left", stair).length === 0;
+  const [freeSide, litSide] = isLeftFree(stair, flats) ? (["left", "right"] as const) : (["right", "left"] as const);
   const alongside = (quad: Quad, y: number, draw: (middle: number) => void) => {
-    const { x, z, turn, length } = facesOf(quad)[isLeftFree ? "left" : "right"];
+    const { x, z, turn, length } = facesOf(quad)[freeSide];
     site.within(x, y, z, turn, () => draw(length / 2));
   };
   const inYard: readonly Hole[] = isFromStreet ? [] : [{ x: entry.x - x0, y: 0, w: entry.w, h: entry.h, depth: THICK.street - BACK_REVEAL }];
@@ -204,15 +204,12 @@ function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void 
     tile(x0, x1, z0, -REVEAL);
     stone.quad([entry.x - entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, -REVEAL], [entry.x - entry.w / 2, ground, -REVEAL], "plain", STONE);
     stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
-    alongside(hall, ground, (middle) => {
-      site.hang("hall_letterboxes", middle + 0.62, 0, 0);
-      site.hang("hall_noticeboard", middle - 0.46, 0, 0);
-    });
+    alongside(hall, ground, (middle) => site.hang("hall_noticeboard", middle - 0.46, 0, 0));
     site.hang("hall_ceiling_lamp", (x0 + x1) / 2, ground + height, (z1 + front) / 2);
     site.hang("hall_mat", entry.x, ground, front - 0.36);
-    for (const { asset, x, z, turn } of thingsIn(stair)) site.hang(asset, x, ground, z, 1, turn);
-    const lit = around[isLeftFree ? "right" : "left"];
-    site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", isLeftFree ? lit.length - 0.34 : 0.34, 0, 0));
+    for (const { asset, x, z, turn } of thingsIn(stair, flats)) site.hang(asset, x, ground, z, 1, turn);
+    const lit = around[litSide];
+    site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", litSide === "right" ?lit.length - 0.34 : 0.34, 0, 0));
   } else {
     tile(x0, x1, z0, z1);
     tile(entry.x - entry.w / 2, entry.x + entry.w / 2, entry.z, z0);

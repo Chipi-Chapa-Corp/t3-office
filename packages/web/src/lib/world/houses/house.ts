@@ -60,7 +60,7 @@ export interface Pane extends Opening {
 export type Dress = (site: Site, house: House, front: Front) => void;
 
 export function eavesOf({ kind, floors }: Building): number {
-  return kind === "cinema" || kind === "civic" ? 8.4 : DOOR_ZONE + (floors - 1) * STOREY;
+  return kind === "cinema" ? 8.4 : DOOR_ZONE + (floors - 1) * STOREY;
 }
 
 export function isTouching({ gap }: Flank): boolean {
@@ -78,7 +78,7 @@ function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "r
 }
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
-  const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "hall" || kind === "cinema" || kind === "civic");
+  const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "hall" || kind === "cinema");
   const known = rows.findIndex(({ address }) => address !== null);
   const first = known < 0 ? 1 : NUMBERS[rows[known]!.address!] - known * 2;
   const numberAt = (i: number) => (first + i * 2 + rows.length * 2) % (rows.length * 2);

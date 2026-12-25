@@ -372,7 +372,7 @@ describe("the venues of the town", () => {
             const { x, z } = toWorldSpot(shop, across, out);
             const spot = new THREE.Vector3(x, y, z);
             venues.step({ ...frameAt(shop, -1, stage), selfId: "you", visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null, look: "", skeleton, elsewhere: null }] });
-            if (offerDeed({ self: { angle: 0, sittingOnId: null }, feet: spot, freeSeat: null, place: town } as unknown as Surroundings)) return false;
+            if (offerDeed({ self: { angle: 0, sittingOnId: null }, feet: spot, freeSeat: null, viewpoint: { missOf: () => Infinity }, place: town } as unknown as Surroundings)) return false;
           }
         }
       }

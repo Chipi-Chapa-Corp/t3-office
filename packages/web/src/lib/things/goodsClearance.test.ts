@@ -7,21 +7,22 @@ import { specOf } from "./catalog.ts";
 import { knowGoodsOf } from "./goods.ts";
 import { type GoodKind, type GoodWords, GOOD_KINDS } from "./goodKinds.ts";
 import { handlingOf } from "./handling.ts";
+import { inPack } from "./kitMix.ts";
 import { solidOfModel, solidsOf } from "./testing/clearance.ts";
 import { worstOf } from "./testing/holding.ts";
 
 const DEEPEST = 0.016;
 const FARTHEST_FROM_UNEVEN = 0.034;
 const TOUCHED_BY_FINGERS = { what: /^(plush 0.72|lettuce)/, upTo: 0.04 } as const;
-const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
+const GIVES_WAY = /^(pot_plant|plush|cushion).* (torso|head|bag|upper arm|forearm) inside$/;
 
 interface Sample {
   readonly id: string;
   readonly good: PackedGood;
 }
 
-const venues = Object.values(import.meta.glob<{ readonly MODELS: Recipes }>("../venues/*/models.ts", { eager: true }));
-const packed = joinKits([openEverything(), ...venues.flatMap(({ MODELS }) => carveRecipes(MODELS).map(([name, model]) => packModel(name, model)))]);
+const venues = Object.entries(import.meta.glob<{ readonly MODELS: Recipes }>("../venues/*/models.ts", { eager: true }));
+const packed = joinKits([openEverything(), ...venues.flatMap(([path, { MODELS }]) => carveRecipes(MODELS).map(([name, model]) => packModel(inPack(path.split("/")[2]!, name), model)))]);
 const samples = new Map<string, Sample[]>();
 for (const { name, good } of packed.models) {
   if (!good) continue;

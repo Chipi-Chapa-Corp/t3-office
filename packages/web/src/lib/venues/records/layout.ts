@@ -1,6 +1,6 @@
 import type { VinylTrackId } from "@t3-office/protocol";
 import type { Vec } from "../../world/sculptor.ts";
-import { pose } from "../../world/seatPoses.ts";
+import { AT_TABLE, pose, STOOL_RING } from "../../world/seatPoses.ts";
 import { SIDES, UP } from "../../world/shopJoinery.ts";
 import type { Furnishing, Guest, Piece } from "../venue.ts";
 import { ALBUMS, BARREL, BIN, binsOf, CONSOLE, DECKS, DOOR, PIT, PIT_SEAT, PIT_SEATS, type Rack, RACKS, RAIL, ROOM, SLEEVE, sleeveOf, TABLE } from "./sizes.ts";
@@ -17,9 +17,10 @@ const RAIL_HEIGHTS = [1.28, 1.72, 2.16, 2.6] as const;
 const RAIL_BAYS = [-2.95, 0, 2.95] as const;
 const WITHIN_REACH = 1;
 const PENDANTS = [[-3.5, -2.2, TEAL], [-3.5, -4.4, TEAL], [1.25, -2.3, HONEY], [3.9, -2.4, RED]] as const;
-const CUSHIONS = [[0.6, TEAL], [2.35, HONEY], [2.95, CLOTH], [-0.4, CLOTH], [-1.3, TEAL], [-2.2, HONEY]] as const;
+const CUSHIONS = [[1, TEAL], [3, HONEY], [4, CLOTH], [7, CLOTH], [9, TEAL], [11, HONEY]] as const;
 const CORD = [0xc4613f, 0xcf6f48, 0xb85638] as const;
-const SEATED = (PIT.bench + PIT.wall) / 2 - 0.06;
+const SEATED = (PIT.bench + PIT.wall) / 2 - 0.08;
+const turnedTo = (seat: number): number => UP - PIT.opensAt - PIT.gap - seat * PIT_SEAT;
 const STRIDES = [1, 3, 7, 9] as const;
 
 export interface Stand {
@@ -71,9 +72,12 @@ function furnishPit(): Piece[] {
   const floor = -PIT.depth;
   return [
     { asset: "pit", at: [PIT.x, 0, PIT.z], turn: UP },
-    ...Array.from({ length: PIT_SEATS }, (_, i): Piece => ({ asset: "pit_seat", at: [PIT.x, 0, PIT.z], turn: UP - PIT.opensAt - PIT.gap - (i + 0.5) * PIT_SEAT, tint: CORD[i % CORD.length]! })),
+    ...Array.from({ length: PIT_SEATS }, (_, i): Piece => ({ asset: "pit_seat", at: [PIT.x, 0, PIT.z], turn: turnedTo(i + 0.5), tint: CORD[i % CORD.length]! })),
     { asset: "console", at: [PIT.x, floor, PIT.z] },
-    ...CUSHIONS.map(([turn, tint], i): Piece => ({ asset: "cushion", at: [PIT.x + Math.cos(turn) * 2.2, floor + 0.54, PIT.z + Math.sin(turn) * 2.2], tint, turn: -turn, pitch: 0.2, roll: i % 2 ? 0.25 : -0.15 })),
+    ...CUSHIONS.map(([seam, tint], i): Piece => {
+      const turn = turnedTo(seam);
+      return { asset: "cushion", at: [PIT.x + Math.cos(turn) * 2.2, floor + 0.54, PIT.z - Math.sin(turn) * 2.2], tint, turn, pitch: 0.2, roll: i % 2 ? 0.25 : -0.15 };
+    }),
   ];
 }
 
@@ -111,7 +115,7 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
     panes: [],
     seats: {
       pit_seat: [pose([SEATED, PIT.cushion - PIT.depth, 0], -UP)],
-      stool: [pose([0, 0.69, 0])],
+      stool: [pose([0, 0.69, 0], 0, AT_TABLE, STOOL_RING)],
     },
     keys: {
       stool: [

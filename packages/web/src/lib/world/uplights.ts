@@ -1,4 +1,5 @@
 import { UPLIGHT_GAP } from "./facadeShader.ts";
+import { SIGNS } from "./houseRow.ts";
 import { ARCHWAY, CHURCH_TOWER } from "./levels.ts";
 import { LOOKOUT } from "./lookout.ts";
 import { type Building, type BuildingKind, type Glow, toWorldSpot } from "./plan.ts";
@@ -24,7 +25,7 @@ const FLUSH = 0.04;
 const FROM_WALL = 0.32;
 const CASE = 0x2a2e36;
 const LENS = 0xffcf98;
-const PORTICO_FLOOR = 0.5;
+const PORTICO = { half: 5.2, floor: -0.12, door: 0.95 } as const;
 
 const LIT_WALLS: Partial<Record<BuildingKind, (building: Building) => readonly LitWall[]>> = {
   gate: ({ w, d }) => [
@@ -36,11 +37,12 @@ const LIT_WALLS: Partial<Record<BuildingKind, (building: Building) => readonly L
     { across: -w / 2, out: -d / 2, up: 0, turn: -Math.PI / 2, half: d / 2 },
     { across: w / 2, out: -d / 2, up: 0, turn: Math.PI / 2, half: d / 2 },
   ],
-  civic: ({ w }) => [{ across: 0, out: 0, up: PORTICO_FLOOR, turn: 0, half: w / 2 }],
+  hall: ({ sign }) => (SIGNS[sign] === "LIBRARY" ? [{ across: 0, out: 0, up: PORTICO.floor, turn: 0, half: PORTICO.half }] : []),
 };
 
 function isInTheWay({ kind, w }: Building, { across, out }: Uplight): boolean {
   if (kind === "gate") return Math.abs(across) < ARCHWAY.w / 2;
+  if (kind === "hall") return Math.abs(across) < PORTICO.door;
   return kind === "church" && across > w / 2 && out > -LOOKOUT.length;
 }
 
