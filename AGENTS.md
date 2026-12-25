@@ -12,6 +12,11 @@ Everything must look like high-end Pixar-level production work and at the same t
 - Use Blender for all modeling. Re-import the exported `.glb`, render tight macro close-ups of every joint, surface, foliage cluster, and character seam, and interrogate every element ruthlessly (*is it physically logical? what will players roast?*) until zero clipping, zero plastic/clay surfaces, and zero out-of-place parts remain.
 - Never build models out of stacked primitive shapes, flat untextured paper leaves, or 2D clipart FX. Every material must use packed PBR maps (`images > 0`: albedo + normal + roughness) catching light naturally, and repeated elements must be genuinely varied.
 
+# Tests
+
+- While you work, run only the test files that cover what you changed: `node_modules/.bin/vitest run <file>`. The same through `npx` costs an extra second of processor every time.
+- Leave the whole suite to CI: it runs on every open pull request. Run a whole package on your own machine only to find out why CI is red.
+
 # Physical plausibility
 
 These hold everywhere, for players, agents, the janitor and every object. `packages/web/src/lib/physics/*.test.ts` checks them in CI on real maps and models.
