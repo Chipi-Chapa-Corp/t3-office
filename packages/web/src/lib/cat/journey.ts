@@ -11,6 +11,7 @@ export interface Moment {
   readonly y: number;
   readonly z: number;
   readonly heading: number;
+  readonly pitch: number;
   readonly pose: Pose;
 }
 
@@ -22,10 +23,9 @@ const GETS_UP = 0.55;
 const CROUCHES = 0.3;
 const ARC = 0.1;
 
-const turnedBy = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+export const turnedBy = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-export function trackOf(plan: CatPlan): Track {
-  const spots = plan.path.map(({ x, y }) => [x * WORLD_SCALE, y * WORLD_SCALE] as const);
+export function trackThrough(spots: readonly (readonly [x: number, z: number])[]): Track {
   const legs = spots.slice(1).map(([x, z], i) => {
     const [fromX, fromZ] = spots[i]!;
     const long = Math.hypot(x - fromX, z - fromZ);
@@ -39,7 +39,7 @@ export function trackOf(plan: CatPlan): Track {
     return { x: fromX + sin * left, z: fromZ + cos * left };
   };
   return {
-    length: catPathLength(plan) * WORLD_SCALE,
+    length: legs.reduce((sum, { long }) => sum + long, 0),
     at(way) {
       const [behind, before] = [pointAt(way - CORNER), pointAt(way + CORNER)];
       return { x: (behind.x + before.x) / 2, z: (behind.z + before.z) / 2, heading: Math.atan2(before.x - behind.x, before.z - behind.z) };
@@ -47,10 +47,12 @@ export function trackOf(plan: CatPlan): Track {
   };
 }
 
-const restOn = ({ poses }: Beast, { x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: poses[doing] });
+export const trackOf = ({ path }: CatPlan): Track => trackThrough(path.map(({ x, y }) => [x * WORLD_SCALE, y * WORLD_SCALE]));
+
+const restOn = ({ poses }: Beast, { x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pitch: 0, pose: poses[doing] });
 
 export function blendMoments(from: Moment, to: Moment, share: number): Moment {
-  return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), heading: from.heading + turnedBy(from.heading, to.heading) * share, pose: blendPoses(from.pose, to.pose, share) };
+  return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), heading: from.heading + turnedBy(from.heading, to.heading) * share, pitch: mix(from.pitch, to.pitch, share), pose: blendPoses(from.pose, to.pose, share) };
 }
 
 function hop({ poses }: Beast, from: Moment, to: Moment, share: number): Moment {
@@ -65,11 +67,11 @@ export function journey(beast: Beast, plan: CatPlan, now: number): Moment {
   const { stand } = beast.poses;
   const stage = catStage(plan, now);
   const track = plan.path.length > 1 ? trackOf(plan) : null;
-  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pose: stand });
+  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pitch: 0, pose: stand });
   if (stage.kind === "walking" && track) {
     const way = stage.walked * WORLD_SCALE;
     const effort = smooth(0, STARTS_WITHIN, Math.min(way, track.length - way));
-    return { ...track.at(way), y: 0, pose: blendPoses(stand, stride(beast, track, way, plan.pace, effort), effort) };
+    return { ...track.at(way), y: 0, pitch: 0, pose: blendPoses(stand, stride(beast, track, way, plan.pace, effort), effort) };
   }
   if (stage.kind === "leaving") {
     const rest = restOn(beast, plan.from);

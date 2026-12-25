@@ -89,9 +89,9 @@ export class Zaplatka {
     return this.isUnderWay || arms !== null;
   }
 
-  #lie({ x, y, z, heading, pose }: Moment): void {
+  #lie({ x, y, z, heading, pitch, pose }: Moment): void {
     this.root.position.set(x, y, z);
-    this.root.rotation.set(0, heading, 0);
+    this.root.rotation.set(pitch, heading, 0, "YXZ");
     this.pose = pose;
   }
 
@@ -99,7 +99,7 @@ export class Zaplatka {
     arms.place.decompose(this.root.position, this.root.quaternion, this.root.scale);
     this.pose = poseInArms(lying, arms, now / 1000);
     const { x, y, z } = this.root.position;
-    this.#now = { x, y, z, heading: this.#heading(), pose: this.pose };
+    this.#now = { x, y, z, heading: this.#heading(), pitch: 0, pose: this.pose };
   }
 
   #heading(): number {
