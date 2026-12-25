@@ -22,6 +22,7 @@ const DETAIL_REACH = 40;
 const DETAIL_SLACK = 5;
 const GROUND_LIFT = 0.03;
 const DOOR_SWING = 1.15;
+const DOOR_RISE = 1.35;
 const INSIDE = 2;
 const [HELM, SPEED, REVS, WHEELS, DOORS] = [1, 2, 3, 4, 8] as const;
 const CLEAR_PARTS = 2;
@@ -158,9 +159,10 @@ export class MotorStage {
     if (shown.detail !== "near") return;
     clear.pose(i * CLEAR_PARTS, body);
     for (const [door, { side, front }] of model.doors.entries()) {
-      const hinge = side * (handling.halfWidth - 0.05);
-      local.makeRotationY(-side * doors[door]! * DOOR_SWING).setPosition(hinge, 0, front);
-      solid.pose(first + DOORS + door, placed.multiplyMatrices(body, local.multiply(spun.makeTranslation(-hinge, 0, -front))));
+      const [hinge, up] = model.gullwing ? [side * model.gullwing.side, model.gullwing.up] : [side * (handling.halfWidth - 0.05), 0];
+      if (model.gullwing) local.makeRotationZ(side * doors[door]! * DOOR_RISE);
+      else local.makeRotationY(-side * doors[door]! * DOOR_SWING);
+      solid.pose(first + DOORS + door, placed.multiplyMatrices(body, local.setPosition(hinge, up, front).multiply(spun.makeTranslation(-hinge, -up, -front))));
     }
     solid.pose(first + HELM, placeHelm(body, model.helm, placed).multiply(local.makeRotationY(steer * model.helm.perSteer)));
     const [pace, revs] = readDials(speed, gain, model);
