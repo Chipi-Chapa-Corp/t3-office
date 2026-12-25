@@ -788,6 +788,7 @@ describe("T3 Office MCP endpoint", () => {
       );
     expect((await hostOwners()).sort()).toEqual(["Alice", "Bob"]);
 
+    // Alice leaves the office while her T3 Code server keeps running!
     alice.close();
     const afterLeaveSync = await bob.waitFor(
       "state_sync",
@@ -798,6 +799,7 @@ describe("T3 Office MCP endpoint", () => {
     expect(afterLeaveSync.threads.some((t) => t.hostId === aliceHostId)).toBe(false);
     expect(afterLeaveSync.availableThreads.some((t) => t.hostId === aliceHostId)).toBe(false);
 
+    // MCP / Vakhter must NOT see Alice's host, projects, or threads
     expect(await hostOwners()).toEqual(["Bob"]);
 
     const afterThreads = await callOfficeTool<{ threads: Array<{ threadId: string }> }>(office.port, "office_t3_thread_list");

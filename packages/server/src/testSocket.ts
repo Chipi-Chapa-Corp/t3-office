@@ -46,7 +46,7 @@ export class TestSocket {
   async waitFor<T extends ServerMessage["type"]>(
     type: T,
     predicate?: (msg: Extract<ServerMessage, { type: T }>) => boolean,
-    timeoutMs = 8_000,
+    timeoutMs = 3_000,
   ): Promise<Extract<ServerMessage, { type: T }>> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
