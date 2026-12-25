@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LaunchPermissions } from "../launchPermissions.ts";
 import { handleOfficeMcpHttp, type OfficeMcpContext } from "../mcpServer.ts";
 import { OfficeBriefings } from "../officeBriefing.ts";
@@ -256,12 +256,6 @@ describe("Вахтёр always listens", () => {
 });
 
 describe("rights of a Вахтёр turn", () => {
-  const cleanups: (() => void)[] = [];
-
-  afterEach(() => {
-    for (const cleanup of cleanups.splice(0)) cleanup();
-  });
-
   async function startTurn(phrases: readonly { readonly speaker: string; readonly text: string }[]) {
     const call = simulateCall("Olga", [[], []]);
     const server = http.createServer((req, res) => {
@@ -273,13 +267,15 @@ describe("rights of a Вахтёр turn", () => {
         briefings: new OfficeBriefings(() => false),
         launchPermissions: new LaunchPermissions(),
         isHostOwner: (_hostId: string, _userId: string, name: string) => name === "Olga",
+        isHostPresent: () => true,
         getVakhterHostId: () => call.hostSummary.id,
         getActiveVakhterSpeaker: (hostId: string) => call.session.getActiveSpeaker(hostId),
         resolveOwnerByToken: () => ({ userId: "", displayName: "Olga", hostId: call.hostSummary.id }),
       } as unknown as OfficeMcpContext);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    cleanups.push(() => server.close(), () => call.session.dispose());
+    onTestFinished(() => void server.close());
+    onTestFinished(() => call.session.dispose());
     const say = (speaker: string, text: string) =>
       call.say({ speaker, text, speechMs: 300, sttMs: 1, endpointMs: 1 });
     for (const { speaker, text } of phrases) await say(speaker, text);

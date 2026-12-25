@@ -1,5 +1,19 @@
 import { z } from "zod";
 
+const WsFrameSchema = z.object({
+  type: z.literal("ws_frame"),
+  streamId: z.string(),
+  isBinary: z.boolean(),
+  dataBase64: z.string(),
+});
+
+const WsCloseSchema = z.object({
+  type: z.literal("ws_close"),
+  streamId: z.string(),
+  code: z.number().int().optional(),
+  reason: z.string().optional(),
+});
+
 export const TunnelToServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("tunnel_hello"),
@@ -24,18 +38,8 @@ export const TunnelToServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("ws_opened"),
     streamId: z.string(),
   }),
-  z.object({
-    type: z.literal("ws_frame"),
-    streamId: z.string(),
-    isBinary: z.boolean(),
-    dataBase64: z.string(),
-  }),
-  z.object({
-    type: z.literal("ws_close"),
-    streamId: z.string(),
-    code: z.number().int().optional(),
-    reason: z.string().optional(),
-  }),
+  WsFrameSchema,
+  WsCloseSchema,
 ]);
 export type TunnelToServerMessage = z.infer<typeof TunnelToServerMessageSchema>;
 
@@ -58,17 +62,7 @@ export const ServerToTunnelMessageSchema = z.discriminatedUnion("type", [
     path: z.string(),
     headers: z.record(z.string()),
   }),
-  z.object({
-    type: z.literal("ws_frame"),
-    streamId: z.string(),
-    isBinary: z.boolean(),
-    dataBase64: z.string(),
-  }),
-  z.object({
-    type: z.literal("ws_close"),
-    streamId: z.string(),
-    code: z.number().int().optional(),
-    reason: z.string().optional(),
-  }),
+  WsFrameSchema,
+  WsCloseSchema,
 ]);
 export type ServerToTunnelMessage = z.infer<typeof ServerToTunnelMessageSchema>;

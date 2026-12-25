@@ -41,11 +41,7 @@ describe("the levers in the cellar", () => {
 
 it("shows the same cellar to everybody, also to those who come later", async () => {
   const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-  const join = async (name: string) => {
-    const socket = await TestSocket.connect(office.port);
-    socket.send({ type: "join", name });
-    return { socket, welcome: await socket.waitFor("welcome") };
-  };
+  const join = (name: string) => TestSocket.join(office.port, name);
   const [ann, bob] = [await join("Ann"), await join("Bob")];
   expect(ann.welcome.cellar).toEqual(PLAIN_CELLAR);
   ann.socket.send({ type: "pull_lever", lever: "ball" });
@@ -53,6 +49,5 @@ it("shows the same cellar to everybody, also to those who come later", async () 
   expect(cellar.ball).toMatchObject({ isOn: true, by: ann.welcome.selfId });
   const cid = await join("Cid");
   expect(cid.welcome.cellar).toEqual(cellar);
-  for (const { socket } of [ann, bob, cid]) socket.close();
   await office.close();
 });

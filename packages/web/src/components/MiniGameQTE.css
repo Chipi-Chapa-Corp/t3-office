@@ -479,6 +479,18 @@
   perspective-origin: 50% 18%;
 }
 
+.qte-chess-board-slab,
+.qte-pp-rally-table,
+.qte-synth-rhythm-deck,
+.qte-arcade-cabinet,
+.qte-qd-deck,
+.qte-pr-console {
+  position: relative;
+  transform: rotateX(var(--qte-tilt));
+  transform-style: preserve-3d;
+  z-index: 2;
+}
+
 .qte-floor-shadow {
   position: absolute;
   left: 6%;
@@ -596,7 +608,6 @@
 
 .qte-chess-board-slab {
   --qte-tilt: 14deg;
-  position: relative;
   width: min(444px, 100%, 100cqh - 34px);
   margin: 0 auto;
   padding: 14px 16px 8px;
@@ -605,15 +616,12 @@
   gap: 6px;
   border-radius: 14px;
   background: linear-gradient(180deg, #6d472c 0%, #4c2f1b 52%, #361f10 100%);
-  transform: rotateX(var(--qte-tilt));
-  transform-style: preserve-3d;
   box-shadow:
     inset 0 1px 0 rgba(255, 232, 198, 0.34),
     inset 0 0 0 1.5px rgba(218, 178, 114, 0.28),
     0 5px 0 #341e10,
     0 10px 0 #231309,
     0 24px 50px rgba(0, 0, 0, 0.54);
-  z-index: 2;
 }
 
 .qte-chess-board-inlay {
@@ -728,7 +736,6 @@
 }
 
 .qte-pp-scene {
-  perspective: 1120px;
   perspective-origin: 50% 14%;
   padding: 12px 5% 10px;
   cursor: default;
@@ -740,21 +747,17 @@
 
 .qte-pp-rally-table {
   --qte-tilt: 26deg;
-  position: relative;
   width: 100%;
   height: 266px;
   max-height: calc(100cqh - 22px);
   border-radius: 10px;
   background: linear-gradient(180deg, #1d576e 0%, #16475b 52%, #0e3242 100%);
-  transform: rotateX(var(--qte-tilt));
-  transform-style: preserve-3d;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -2px 14px rgba(4, 16, 24, 0.45),
     0 6px 0 #5b3920,
     0 12px 0 #3b2211,
     0 26px 48px rgba(0, 0, 0, 0.48);
-  z-index: 2;
 }
 
 .qte-pp-deck-clip {
@@ -967,22 +970,17 @@
 }
 
 .qte-synth-scene {
-  perspective: 1120px;
-  perspective-origin: 50% 18%;
   padding: 10px 4%;
 }
 
 .qte-synth-rhythm-deck {
   --qte-tilt: 19deg;
-  position: relative;
   width: 100%;
   height: 298px;
   max-height: calc(100cqh - 20px);
   padding: 14px 32px 12px;
   border-radius: 12px;
   background: linear-gradient(180deg, #222630 0%, #151820 48%, #0f1117 100%);
-  transform: rotateX(var(--qte-tilt));
-  transform-style: preserve-3d;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -991,7 +989,6 @@
     0 6px 0 #141720,
     0 11px 0 #0a0c12,
     0 26px 50px rgba(0, 0, 0, 0.56);
-  z-index: 2;
 }
 
 .qte-synth-cheek {
@@ -1205,18 +1202,13 @@
 }
 
 .qte-arcade-scene {
-  perspective: 1120px;
   perspective-origin: 50% 26%;
   padding: 6px 14px 16px;
 }
 
 .qte-arcade-cabinet {
   --qte-tilt: 8deg;
-  position: relative;
   width: 100%;
-  transform: rotateX(var(--qte-tilt));
-  transform-style: preserve-3d;
-  z-index: 2;
 }
 
 .qte-arcade-bezel {
@@ -1511,7 +1503,6 @@
 
 .qte-qd-deck {
   --qte-tilt: 17deg;
-  position: relative;
   width: min(640px, 100%);
   height: 318px;
   max-height: calc(100cqh - 22px);
@@ -1522,15 +1513,12 @@
   flex-direction: column;
   justify-content: space-between;
   background: linear-gradient(180deg, #644028 0%, #482b18 48%, #311c0f 100%);
-  transform: rotateX(var(--qte-tilt));
-  transform-style: preserve-3d;
   box-shadow:
     inset 0 2px 1px rgba(255, 232, 194, 0.3),
     inset 0 -10px 22px rgba(0, 0, 0, 0.48),
     0 6px 0 #351e10,
     0 11px 0 #211208,
     0 26px 56px rgba(0, 0, 0, 0.58);
-  z-index: 2;
 }
 
 .qte-qd-grain {
@@ -1568,11 +1556,13 @@
   z-index: 3;
 }
 
-.qte-qd-plaques.is-cols-2 {
+.qte-qd-plaques.is-cols-2,
+.qte-pr-plaques.is-cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.qte-qd-plaques.is-cols-3 {
+.qte-qd-plaques.is-cols-3,
+.qte-pr-plaques.is-cols-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -1609,7 +1599,8 @@
   background: linear-gradient(180deg, rgba(78, 22, 20, 0.76) 0%, rgba(48, 14, 13, 0.82) 100%);
 }
 
-.qte-qd-plaque-name {
+.qte-qd-plaque-name,
+.qte-pr-plaque-name {
   font-size: 16px;
   font-weight: 600;
   color: var(--text);
@@ -1837,7 +1828,6 @@
 
 .qte-pr-console {
   --qte-tilt: 15deg;
-  position: relative;
   width: min(468px, 100%);
   margin: 0 auto;
   padding: 16px 20px 16px;
@@ -1846,15 +1836,12 @@
   flex-direction: column;
   gap: 12px;
   background: linear-gradient(180deg, #563722 0%, #3d2415 52%, #29170d 100%);
-  transform: rotateX(var(--qte-tilt));
-  transform-style: preserve-3d;
   box-shadow:
     inset 0 2px 1px rgba(255, 228, 188, 0.28),
     inset 0 -10px 22px rgba(0, 0, 0, 0.5),
     0 6px 0 #311c0f,
     0 11px 0 #1d1007,
     0 26px 54px rgba(0, 0, 0, 0.58);
-  z-index: 2;
 }
 
 .qte-pr-grain {
@@ -2045,14 +2032,6 @@
   z-index: 3;
 }
 
-.qte-pr-plaques.is-cols-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.qte-pr-plaques.is-cols-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .qte-pr-plaque {
   height: 42px;
   padding: 0 10px;
@@ -2080,16 +2059,6 @@
 
 .qte-pr-plaque.is-fault {
   background: linear-gradient(180deg, rgba(76, 22, 20, 0.74) 0%, rgba(48, 14, 13, 0.8) 100%);
-}
-
-.qte-pr-plaque-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
 }
 
 .qte-pr-plaque-meta {

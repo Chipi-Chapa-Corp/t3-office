@@ -368,7 +368,6 @@ export interface OfficeScene3DProps {
   readonly mopScrubEvents?: readonly MopScrubEvent[];
   readonly graffitiStrokes?: readonly GraffitiStroke[];
   readonly atmosphereMode?: AtmosphereMode;
-  readonly sidebarWidth?: number;
   readonly serverClockOffsetMs?: number;
   readonly behindBlur: boolean;
   readonly weatherSeed?: number;
@@ -4679,16 +4678,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let viewW = Math.max(1, container.clientWidth);
     let viewH = Math.max(1, container.clientHeight);
-    let lastAppliedSidebarW = -1;
     const syncCameraViewport = () => {
-      const sbW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
-      lastAppliedSidebarW = sbW;
       camera.aspect = viewW / viewH;
-      if (sbW > 0) {
-        camera.setViewOffset(viewW, viewH, Math.round(sbW / 2), 0, viewW, viewH);
-      } else {
-        camera.clearViewOffset();
-      }
       camera.updateProjectionMatrix();
     };
     syncCameraViewport();
@@ -5041,11 +5032,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (behindBlur !== propsRef.current.behindBlur) {
         behindBlur = propsRef.current.behindBlur;
         syncPixelRatio();
-      }
-
-      const wantedSidebarW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
-      if (Math.abs(wantedSidebarW - lastAppliedSidebarW) >= 1) {
-        syncCameraViewport();
       }
 
       const epochSec = readClock();

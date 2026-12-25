@@ -54,11 +54,7 @@ describe("the chronicle of a place elsewhere", () => {
 describe("a person elsewhere", () => {
   it("is known to be there with what was done, also after a reload, and comes back to where they left", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    const join = async (name: string) => {
-      const socket = await TestSocket.connect(office.port);
-      socket.send({ type: "join", name });
-      return { socket, welcome: await socket.waitFor("welcome") };
-    };
+    const join = (name: string) => TestSocket.join(office.port, name);
     const [ann, bob] = [await join("Ann"), await join("Bob")];
     const id = ann.welcome.selfId;
     const before = ann.welcome.avatars.find((avatar) => avatar.id === id)!;
@@ -72,7 +68,6 @@ describe("a person elsewhere", () => {
     ann.socket.send({ type: "leave_elsewhere" });
     const back = await bob.socket.waitFor("avatar_updated", (message) => message.avatar.elsewhere === null && message.avatar.id === id);
     expect(back.avatar).toMatchObject({ x: before.x, y: before.y, floor: before.floor });
-    for (const { socket } of [ann, bob]) await socket.close();
     await office.close();
   });
 });

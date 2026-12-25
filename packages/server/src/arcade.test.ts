@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Run } from "@t3-office/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
 
@@ -16,24 +16,12 @@ function watchIdleCat(): Run {
 }
 
 describe("a cabinet in the arcade", () => {
-  const cleanups: Array<() => Promise<void> | void> = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-
-  async function join(port: number, name: string) {
-    const socket = await TestSocket.connect(port);
-    cleanups.push(() => socket.close());
-    socket.send({ type: "join", name });
-    return { socket, welcome: await socket.waitFor("welcome") };
-  }
-
   it("shows a game to everybody, keeps its score over a restart and believes nobody's word", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "arcade-"));
-    cleanups.push(() => fs.rmSync(folder, { recursive: true }));
+    onTestFinished(() => fs.rmSync(folder, { recursive: true }));
     const options = { port: 0, allowPrivateHosts: true, stateFile: path.join(folder, "state.json") };
     const office = await startOfficeServer(options);
-    const [ann, bob] = [await join(office.port, "Ann"), await join(office.port, "Bob")];
+    const [ann, bob] = [await TestSocket.join(office.port, "Ann"), await TestSocket.join(office.port, "Bob")];
     const by = ann.welcome.selfId;
 
     ann.socket.send({ type: "start_run", machine: CABINET, seed: SEED });
@@ -52,7 +40,7 @@ describe("a cabinet in the arcade", () => {
       ann.socket.send({ type: "play_run", tick, presses: [] });
       if (tick === 30) {
         await bob.socket.waitFor("run_played", (news) => news.tick === 30);
-        const late = await join(office.port, "Cat");
+        const late = await TestSocket.join(office.port, "Cat");
         expect(late.welcome.runs).toEqual([{ by, machine: CABINET, seed: SEED, tick: 30, presses: [] }]);
       }
     }
@@ -61,7 +49,7 @@ describe("a cabinet in the arcade", () => {
 
     await office.close();
     const reopened = await startOfficeServer(options);
-    cleanups.push(() => reopened.close());
-    expect((await join(reopened.port, "Dan")).welcome.champions).toEqual(champions);
+    onTestFinished(() => reopened.close());
+    expect((await TestSocket.join(reopened.port, "Dan")).welcome.champions).toEqual(champions);
   }, 20_000);
 });

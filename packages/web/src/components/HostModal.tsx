@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { AlertTriangle, Check, ExternalLink, Mic, Power, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
 import { useBackdropDismiss } from "../lib/useBackdropDismiss.ts";
@@ -9,17 +9,8 @@ const DISALLOWED_HOST_WARNING =
 const URL_QUERY_KEYS = ["pairingUrl", "host", "url", "baseUrl", "server", "endpoint"] as const;
 
 function parseUrlLenient(raw: string): URL | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (trimmed.includes("://")) {
-    try {
-      return new URL(trimmed);
-    } catch {
-      return null;
-    }
-  }
   try {
-    return new URL(`https://${trimmed}`);
+    return new URL(raw.includes("://") ? raw : `https://${raw}`);
   } catch {
     return null;
   }
@@ -51,10 +42,8 @@ function isDisallowedPrivateHost(rawHost: string): boolean {
   return false;
 }
 
-function containsDisallowedHost(input: string): boolean {
-  const trimmed = input.trim();
-  if (!trimmed) return false;
-  const queue: string[] = [trimmed];
+export function containsDisallowedHost(input: string): boolean {
+  const queue = [input.trim()];
   const seen = new Set<string>();
 
   while (queue.length > 0) {
@@ -68,20 +57,10 @@ function containsDisallowedHost(input: string): boolean {
       return true;
     }
 
-    for (const key of URL_QUERY_KEYS) {
-      const val = parsed.searchParams.get(key);
-      if (val && val.trim().length > 0) {
-        queue.push(val.trim());
-      }
-    }
-
-    if (parsed.hash.length > 1) {
-      const hashParams = new URLSearchParams(parsed.hash.slice(1));
+    for (const params of [parsed.searchParams, new URLSearchParams(parsed.hash.slice(1))]) {
       for (const key of URL_QUERY_KEYS) {
-        const val = hashParams.get(key);
-        if (val && val.trim().length > 0) {
-          queue.push(val.trim());
-        }
+        const val = params.get(key);
+        if (val) queue.push(val.trim());
       }
     }
   }
@@ -134,6 +113,19 @@ function isPairingLinkInput(raw: string): boolean {
   }
 }
 
+function Crumbs({ path }: { readonly path: readonly string[] }) {
+  return (
+    <div className="connect-crumbs">
+      {path.map((step, index) => (
+        <Fragment key={step}>
+          {index > 0 && <span className="connect-crumb-sep">›</span>}
+          <span>{step}</span>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 export function HostModal({
   defaultOwner,
   hosts,
@@ -166,27 +158,17 @@ export function HostModal({
   }, [onClose]);
 
   const trimmedPair = pairingInput.trim();
-  const ownerArg = defaultOwner;
-  const upgradeTargetHost = useMemo(
-    () =>
-      hosts.find((h) => h.mode === "direct" && h.enabled && h.connected && !h.speechAvailable) ??
-      hosts.find((h) => h.mode === "direct" && h.enabled && h.connected) ??
-      null,
-    [hosts],
-  );
-  const isPairingForExistingHost = useMemo(
-    () =>
-      upgradeTargetHost !== null &&
-      trimmedPair.length > 0 &&
-      isPairingLinkInput(trimmedPair) &&
-      (!trimmedPair.includes("://") || containsDisallowedHost(trimmedPair)),
-    [trimmedPair, upgradeTargetHost],
-  );
-  const pairingDisallowed = useMemo(
-    () => !isPairingForExistingHost && containsDisallowedHost(trimmedPair),
-    [isPairingForExistingHost, trimmedPair],
-  );
-  const directDisallowed = useMemo(() => containsDisallowedHost(baseUrl), [baseUrl]);
+  const upgradeTargetHost =
+    hosts.find((h) => h.mode === "direct" && h.enabled && h.connected && !h.speechAvailable) ??
+    hosts.find((h) => h.mode === "direct" && h.enabled && h.connected) ??
+    null;
+  const isPairingForExistingHost =
+    upgradeTargetHost !== null &&
+    trimmedPair.length > 0 &&
+    isPairingLinkInput(trimmedPair) &&
+    (!trimmedPair.includes("://") || containsDisallowedHost(trimmedPair));
+  const pairingDisallowed = !isPairingForExistingHost && containsDisallowedHost(trimmedPair);
+  const directDisallowed = containsDisallowedHost(baseUrl);
 
   const submitQuick = (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,7 +177,7 @@ export function HostModal({
       onRegisterPairing({
         pairingInput: trimmedPair,
         name: name.trim() || undefined,
-        ownerName: ownerArg,
+        ownerName: defaultOwner,
         targetHostId: isPairingForExistingHost ? upgradeTargetHost?.id : undefined,
       });
       onClose();
@@ -205,7 +187,7 @@ export function HostModal({
     onStartMcpOAuth({
       mcpUrl: trimmedPair,
       name: name.trim() || undefined,
-      ownerName: ownerArg,
+      ownerName: defaultOwner,
     });
   };
 
@@ -215,7 +197,7 @@ export function HostModal({
     if (!trimmed) return;
     onRegisterPairing({
       pairingInput: trimmed,
-      ownerName: ownerArg,
+      ownerName: defaultOwner,
       targetHostId: hostId,
     });
     setUnlockingHostId(null);
@@ -226,10 +208,10 @@ export function HostModal({
     e.preventDefault();
     if (!baseUrl.trim() || !token.trim() || directDisallowed) return;
     onRegisterDirect({
-      name: name.trim() || `${ownerArg}'s T3`,
+      name: name.trim() || `${defaultOwner}'s T3`,
       baseUrl: baseUrl.trim(),
       token: token.trim(),
-      ownerName: ownerArg,
+      ownerName: defaultOwner,
     });
     onClose();
   };
@@ -258,27 +240,11 @@ export function HostModal({
                 <div className="connect-options-grid">
                   <div className="connect-option-col">
                     <div className="connect-option-label">Pairing link</div>
-                    <div className="connect-crumbs">
-                      <span>Settings</span>
-                      <span className="connect-crumb-sep">›</span>
-                      <span>Sharing &amp; access</span>
-                      <span className="connect-crumb-sep">›</span>
-                      <span>Authorized clients</span>
-                      <span className="connect-crumb-sep">›</span>
-                      <span>Create link</span>
-                    </div>
+                    <Crumbs path={["Settings", "Sharing & access", "Authorized clients", "Create link"]} />
                   </div>
                   <div className="connect-option-col">
                     <div className="connect-option-label">MCP URL</div>
-                    <div className="connect-crumbs">
-                      <span>Settings</span>
-                      <span className="connect-crumb-sep">›</span>
-                      <span>Sharing &amp; access</span>
-                      <span className="connect-crumb-sep">›</span>
-                      <span>T3 Connect</span>
-                      <span className="connect-crumb-sep">›</span>
-                      <span>MCP URL</span>
-                    </div>
+                    <Crumbs path={["Settings", "Sharing & access", "T3 Connect", "MCP URL"]} />
                   </div>
                 </div>
               </div>
@@ -483,17 +449,7 @@ export function HostModal({
                         className="host-unlock-form"
                         onSubmit={(e) => submitUnlock(e, host.id)}
                       >
-                        <div className="connect-crumbs">
-                          <span>Settings</span>
-                          <span className="connect-crumb-sep">›</span>
-                          <span>Sharing &amp; access</span>
-                          <span className="connect-crumb-sep">›</span>
-                          <span>Authorized clients</span>
-                          <span className="connect-crumb-sep">›</span>
-                          <span>Create link</span>
-                          <span className="connect-crumb-sep">›</span>
-                          <span>Copy code only</span>
-                        </div>
+                        <Crumbs path={["Settings", "Sharing & access", "Authorized clients", "Create link", "Copy code only"]} />
                         <div className="connect-input-row">
                           <input
                             className="input"

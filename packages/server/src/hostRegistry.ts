@@ -11,6 +11,7 @@ import {
   type Rect,
   type T3HostSummary,
   type T3ThreadSummary,
+  type VinylTrackId,
 } from "@t3-office/protocol";
 import {
   DemoT3HostAdapter,
@@ -28,11 +29,7 @@ import type {
 } from "./hostStore.ts";
 import { seatSubagents } from "./cubicleSeats.ts";
 import { isVakhterThreadTitle } from "./discord/hotwords.ts";
-import {
-  HALLWAY_BAND_HEIGHT,
-  HALLWAY_ORIGIN_X,
-  HALLWAY_ORIGIN_Y,
-} from "./layout.ts";
+import { FIXED_HALLWAY_Y, HALLWAY_HEIGHT, MARGIN_X } from "./layout.ts";
 
 const MAX_REMEMBERED_ROOMS = 200;
 
@@ -181,13 +178,6 @@ function captureFurnitureAnchor(
     }
   }
   const h = layout.hallwayRect;
-  if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) {
-    return {
-      area: "hallway",
-      ox: Math.round(x - h.x),
-      oy: Math.round(y - h.y),
-    };
-  }
   const d = layout.newRoomDoor.rect;
   if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h) {
     return {
@@ -229,42 +219,41 @@ function resolveRoomAnchorHome(
   };
 }
 
-function isBoxClearInRect(
-  cx: number,
-  cy: number,
+interface FurnitureHome {
+  readonly item: PlacedFurniture;
+  readonly x: number;
+  readonly y: number;
+}
+
+function isOutsideWalls(
+  x: number,
+  y: number,
   hw: number,
   hh: number,
-  bounds: Rect,
-  wallMargin: number,
+  walls: Rect,
+  margin: number,
+): boolean {
+  return (
+    x - hw < walls.x + margin ||
+    x + hw > walls.x + walls.w - margin ||
+    y - hh < walls.y + margin ||
+    y + hh > walls.y + walls.h - margin
+  );
+}
+
+function isBoxClear(
+  box: Rect,
   zoneObstacles: readonly Rect[],
   zonePad: number,
   doorObstacles: readonly Rect[],
   placedBoxes: readonly Rect[],
   furnPad: number,
 ): boolean {
-  const minX = cx - hw;
-  const maxX = cx + hw;
-  const minY = cy - hh;
-  const maxY = cy + hh;
-  if (
-    minX < bounds.x + wallMargin ||
-    maxX > bounds.x + bounds.w - wallMargin ||
-    minY < bounds.y + wallMargin ||
-    maxY > bounds.y + bounds.h - wallMargin
-  ) {
-    return false;
-  }
-  const box = makeItemBox(cx, cy, hw, hh);
-  for (let i = 0; i < zoneObstacles.length; i += 1) {
-    if (rectsIntersect(box, zoneObstacles[i]!, zonePad)) return false;
-  }
-  for (let i = 0; i < doorObstacles.length; i += 1) {
-    if (rectsIntersect(box, doorObstacles[i]!, 0)) return false;
-  }
-  for (let i = 0; i < placedBoxes.length; i += 1) {
-    if (rectsIntersect(box, placedBoxes[i]!, furnPad)) return false;
-  }
-  return true;
+  return (
+    !zoneObstacles.some((zone) => rectsIntersect(box, zone, zonePad)) &&
+    !doorObstacles.some((door) => rectsIntersect(box, door)) &&
+    !placedBoxes.some((placed) => rectsIntersect(box, placed, furnPad))
+  );
 }
 
 function findNearestFreeSpot(
@@ -306,13 +295,8 @@ function findNearestFreeSpot(
       const dSq = dx * dx + dy * dy;
       if (dSq >= bestDistSq) return;
       if (
-        isBoxClearInRect(
-          cx,
-          cy,
-          hw,
-          hh,
-          bounds,
-          pass.wallMargin,
+        isBoxClear(
+          makeItemBox(cx, cy, hw, hh),
           zoneObstacles,
           pass.zonePad,
           doorObstacles,
@@ -351,9 +335,7 @@ function findNearestFreeSpot(
 
     pushFromObstacles(zoneObstacles, pass.zonePad);
     pushFromObstacles(doorObstacles, 0);
-    if (pass.checkPlaced) {
-      pushFromObstacles(activePlaced, pass.furnPad);
-    }
+    pushFromObstacles(activePlaced, pass.furnPad);
 
     const step = 10;
     for (let y = minY; y <= maxY; y += step) {
@@ -440,15 +422,9 @@ export class HostRegistry {
           this.#furniture.set(item.id, item);
         }
       }
-      for (const tmpl of data.archivedRooms) {
-        if (tmpl.items.length > 0) {
-          this.#archivedRooms.push(tmpl);
-        }
-      }
+      this.#archivedRooms.push(...data.archivedRooms);
       for (const [k, slot] of Object.entries(data.roomSlots)) {
-        if (Number.isInteger(slot) && slot >= 0) {
-          this.#roomSlots.set(k, slot);
-        }
+        this.#roomSlots.set(k, slot);
       }
       for (const [k, seats] of Object.entries(data.cubicleSeats)) {
         this.#cubicleSeats.set(k, seats);
@@ -458,10 +434,6 @@ export class HostRegistry {
 
   #persist(): void {
     if (!this.#store) return;
-    const roomSlots: Record<string, number> = {};
-    for (const [k, slot] of this.#roomSlots) {
-      roomSlots[k] = slot;
-    }
     this.#store.save({
       hosts: Array.from(this.#directConfigs.values()).map((h) => ({
         ...h,
@@ -472,7 +444,7 @@ export class HostRegistry {
       privateThreads: toPersistedThreads(this.#privateKeys),
       furniture: [...this.#furniture.values(), ...Array.from(this.#inactiveRoomFurniture.values()).flat()],
       archivedRooms: this.#archivedRooms,
-      roomSlots,
+      roomSlots: Object.fromEntries(this.#roomSlots),
       cubicleSeats: Object.fromEntries(this.#cubicleSeats),
     });
   }
@@ -529,11 +501,11 @@ export class HostRegistry {
         if (right > minWidth) minWidth = right;
       } else if (
         !item.anchor &&
-        item.x >= HALLWAY_ORIGIN_X &&
-        item.y >= HALLWAY_ORIGIN_Y &&
-        item.y <= HALLWAY_ORIGIN_Y + HALLWAY_BAND_HEIGHT
+        item.x >= MARGIN_X &&
+        item.y >= FIXED_HALLWAY_Y &&
+        item.y <= FIXED_HALLWAY_Y + HALLWAY_HEIGHT
       ) {
-        const right = item.x - HALLWAY_ORIGIN_X + hw + 24;
+        const right = item.x - MARGIN_X + hw + 24;
         if (right > minWidth) minWidth = right;
       }
     }
@@ -542,10 +514,6 @@ export class HostRegistry {
 
   getFurnitureById(id: string): PlacedFurniture | null {
     return this.#furniture.get(id) ?? null;
-  }
-
-  getArchivedRooms(): readonly ArchivedRoomTemplate[] {
-    return this.#archivedRooms;
   }
 
   #collectRoomItems(roomRect: Rect): PlacedFurniture[] {
@@ -577,30 +545,29 @@ export class HostRegistry {
     }
   }
 
-  snapshotCompletedRoomFurniture(sourceKey: string, roomRect: Rect): boolean {
+  #archiveRoomItems(sourceKey: string, roomRect: Rect): PlacedFurniture[] {
     const inside = this.#collectRoomItems(roomRect);
-    if (inside.length === 0) return false;
-    const items: ArchivedFurnitureItem[] = inside.map((item) => ({
-      kind: item.kind,
-      rx: Math.round(item.x - roomRect.x),
-      ry: Math.round(item.y - roomRect.y),
-      rotation: item.rotation,
-    }));
-    this.#upsertArchiveTemplate(sourceKey, items);
+    this.#upsertArchiveTemplate(
+      sourceKey,
+      inside.map((item) => ({
+        kind: item.kind,
+        rx: Math.round(item.x - roomRect.x),
+        ry: Math.round(item.y - roomRect.y),
+        rotation: item.rotation,
+      })),
+    );
+    return inside;
+  }
+
+  snapshotCompletedRoomFurniture(sourceKey: string, roomRect: Rect): boolean {
+    if (this.#archiveRoomItems(sourceKey, roomRect).length === 0) return false;
     this.#persist();
     return true;
   }
 
   archiveAndClearRoomFurniture(sourceKey: string, roomRect: Rect): boolean {
-    const inside = this.#collectRoomItems(roomRect);
+    const inside = this.#archiveRoomItems(sourceKey, roomRect);
     if (inside.length === 0) return false;
-    const items: ArchivedFurnitureItem[] = inside.map((item) => ({
-      kind: item.kind,
-      rx: Math.round(item.x - roomRect.x),
-      ry: Math.round(item.y - roomRect.y),
-      rotation: item.rotation,
-    }));
-    this.#upsertArchiveTemplate(sourceKey, items);
     for (const item of inside) {
       this.#furniture.delete(item.id);
     }
@@ -643,21 +610,12 @@ export class HostRegistry {
       if (rectsIntersect(box, doorClearance, 6)) {
         continue;
       }
-      let blocked = false;
-      for (const z of roomZones) {
-        if (rectsIntersect(box, z.rect, 12)) {
-          blocked = true;
-          break;
-        }
+      if (
+        roomZones.some(({ rect }) => rectsIntersect(box, rect, 12)) ||
+        placedBoxes.some((placed) => rectsIntersect(box, placed, 10))
+      ) {
+        continue;
       }
-      if (blocked) continue;
-      for (const prev of placedBoxes) {
-        if (rectsIntersect(box, prev, 10)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (blocked) continue;
 
       const item: PlacedFurniture = {
         id: `furn-${crypto.randomBytes(4).toString("hex")}`,
@@ -740,20 +698,16 @@ export class HostRegistry {
 
   toggleFurnitureLit(id: string): PlacedFurniture | null {
     const existing = this.#furniture.get(id);
-    if (!existing) return null;
-    const updated: PlacedFurniture = { ...existing, lit: !(existing.lit ?? true) };
-    this.#furniture.set(id, updated);
-    this.#persist();
-    return updated;
+    return existing ? this.setFurnitureLit(id, !existing.lit) : null;
   }
 
-  setFurnitureTrack(id: string, track: PlacedFurniture["track"] | null): PlacedFurniture | null {
+  setFurnitureTrack(id: string, track: VinylTrackId | null): PlacedFurniture | null {
     const existing = this.#furniture.get(id);
     if (!existing) return null;
     const updated: PlacedFurniture =
       track === null
         ? { ...existing, lit: false }
-        : { ...existing, lit: true, ...(track ? { track } : {}) };
+        : { ...existing, lit: true, track };
     this.#furniture.set(id, updated);
     this.#persist();
     return updated;
@@ -796,7 +750,6 @@ export class HostRegistry {
       }
     }
 
-    const nextRoomIds = new Set(nextLayout.rooms.map((room) => room.id));
     const nextZonesByRoomId = new Map<string, OfficeZone[]>();
     for (const z of nextLayout.zones) {
       if (!z.roomId) continue;
@@ -808,24 +761,33 @@ export class HostRegistry {
       list.push(z);
     }
 
-    const roomItemsById = new Map<string, PlacedFurniture[]>();
-    const hallwayItems: PlacedFurniture[] = [];
-    const patioItems: PlacedFurniture[] = [];
+    const nh = nextLayout.hallwayRect;
+    const nd = nextLayout.newRoomDoor.rect;
+    const nextRooms = new Map(
+      nextLayout.rooms.map((room) => [room.id, { room, homes: [] as FurnitureHome[] }]),
+    );
+    const hallwayHomes: FurnitureHome[] = [];
+    const patioHomes: FurnitureHome[] = [];
 
     for (const item of this.#furniture.values()) {
-      if (!item.anchor) continue;
-      if (item.anchor.area === "room") {
-        const { roomId } = item.anchor;
-        if (nextRoomIds.has(roomId)) {
-          addRoomItem(roomItemsById, roomId, item);
+      const { anchor } = item;
+      if (!anchor) continue;
+      if (anchor.area === "room") {
+        const next = nextRooms.get(anchor.roomId);
+        if (next) {
+          next.homes.push({ item, ...resolveRoomAnchorHome(anchor, next.room) });
         } else {
           this.#furniture.delete(item.id);
-          addRoomItem(this.#inactiveRoomFurniture, roomId, item);
+          addRoomItem(this.#inactiveRoomFurniture, anchor.roomId, item);
         }
-      } else if (item.anchor.area === "hallway") {
-        hallwayItems.push(item);
+      } else if (anchor.area === "hallway") {
+        hallwayHomes.push({ item, x: Math.round(nh.x + anchor.ox), y: Math.round(nh.y + anchor.oy) });
       } else {
-        patioItems.push(item);
+        patioHomes.push({
+          item,
+          x: Math.round(nd.x + anchor.rx * nd.w),
+          y: Math.round(nd.y + anchor.ry * nd.h),
+        });
       }
     }
 
@@ -836,156 +798,51 @@ export class HostRegistry {
       }
     };
 
-    for (const nextRoom of nextLayout.rooms) {
-      const items = roomItemsById.get(nextRoom.id);
-      if (!items || items.length === 0) continue;
-
-      const nr = nextRoom.rect;
-      const nextZones = nextZonesByRoomId.get(nextRoom.id) ?? [];
-      const zoneRects = nextZones.map((z) => z.rect);
-      const doorObstacles = [roomDoorClearanceRect(nextRoom)];
+    const settle = (
+      homes: readonly FurnitureHome[],
+      bounds: Rect,
+      isOutside: (x: number, y: number, hw: number, hh: number) => boolean,
+      zoneRects: readonly Rect[],
+      doorRects: readonly Rect[],
+    ) => {
       const placedBoxes: Rect[] = [];
-      const blockedEntries: Array<{
-        readonly item: PlacedFurniture;
-        readonly tx: number;
-        readonly ty: number;
-        readonly hw: number;
-        readonly hh: number;
-      }> = [];
-
-      for (const item of items) {
-        const anchor = item.anchor;
-        if (!anchor || anchor.area !== "room") continue;
+      const blocked: FurnitureHome[] = [];
+      for (const home of homes) {
+        const { item, x, y } = home;
         const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-        const home = resolveRoomAnchorHome(anchor, nextRoom);
-        const box = makeItemBox(home.x, home.y, hw, hh);
-        const hitsZone = zoneRects.some((zr) => rectsIntersect(box, zr, 4));
-        const hitsDoor = doorObstacles.some((dr) => rectsIntersect(box, dr, 0));
-        const hitsPlaced = placedBoxes.some((pb) => rectsIntersect(box, pb, 0));
-        const outOfWalls =
-          home.x - hw < nr.x + 4 ||
-          home.x + hw > nr.x + nr.w - 4 ||
-          home.y - hh < nr.y + 4 ||
-          home.y + hh > nr.y + nr.h - 4;
-
-        if (!hitsZone && !hitsDoor && !hitsPlaced && !outOfWalls) {
+        const box = makeItemBox(x, y, hw, hh);
+        if (!isOutside(x, y, hw, hh) && isBoxClear(box, zoneRects, 4, doorRects, placedBoxes, 0)) {
           placedBoxes.push(box);
-          applyShift(item, home.x, home.y);
+          applyShift(item, x, y);
         } else {
-          blockedEntries.push({ item, tx: home.x, ty: home.y, hw, hh });
+          blocked.push(home);
         }
       }
-
-      for (const entry of blockedEntries) {
-        const free = findNearestFreeSpot(
-          entry.tx,
-          entry.ty,
-          entry.hw,
-          entry.hh,
-          nr,
-          zoneRects,
-          doorObstacles,
-          placedBoxes,
-        );
-        placedBoxes.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
-        applyShift(entry.item, free.x, free.y);
-      }
-    }
-
-    if (hallwayItems.length > 0) {
-      const nh = nextLayout.hallwayRect;
-      const nextHallObstacles = hallwayObstacleRects(nextLayout);
-      const hallPlaced: Rect[] = [];
-      const hallBlocked: Array<{
-        readonly item: PlacedFurniture;
-        readonly tx: number;
-        readonly ty: number;
-        readonly hw: number;
-        readonly hh: number;
-      }> = [];
-
-      for (const item of hallwayItems) {
-        const anchor = item.anchor;
-        if (!anchor || anchor.area !== "hallway") continue;
+      for (const { item, x, y } of blocked) {
         const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-        const tx = Math.round(nh.x + anchor.ox);
-        const ty = Math.round(nh.y + anchor.oy);
-        const nextBox = makeItemBox(tx, ty, hw, hh);
-        const outOfHall =
-          tx - hw < nh.x + 2 ||
-          tx + hw > nh.x + nh.w - 2 ||
-          ty - hh < nh.y + 2 ||
-          ty + hh > nh.y + nh.h - 2;
-        const blockedByObstacle = nextHallObstacles.some((obs) => rectsIntersect(nextBox, obs, 0));
-        const hitsPlaced = hallPlaced.some((pb) => rectsIntersect(nextBox, pb, 0));
-
-        if (!outOfHall && !blockedByObstacle && !hitsPlaced) {
-          hallPlaced.push(nextBox);
-          applyShift(item, tx, ty);
-        } else {
-          hallBlocked.push({ item, tx, ty, hw, hh });
-        }
+        const free = findNearestFreeSpot(x, y, hw, hh, bounds, zoneRects, doorRects, placedBoxes);
+        placedBoxes.push(makeItemBox(free.x, free.y, hw, hh));
+        applyShift(item, free.x, free.y);
       }
+    };
 
-      for (const entry of hallBlocked) {
-        const free = findNearestFreeSpot(
-          entry.tx,
-          entry.ty,
-          entry.hw,
-          entry.hh,
-          nh,
-          [],
-          nextHallObstacles,
-          hallPlaced,
-        );
-        hallPlaced.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
-        applyShift(entry.item, free.x, free.y);
-      }
+    for (const { room, homes } of nextRooms.values()) {
+      settle(
+        homes,
+        room.rect,
+        (x, y, hw, hh) => isOutsideWalls(x, y, hw, hh, room.rect, 4),
+        (nextZonesByRoomId.get(room.id) ?? []).map((z) => z.rect),
+        [roomDoorClearanceRect(room)],
+      );
     }
-
-    if (patioItems.length > 0) {
-      const nd = nextLayout.newRoomDoor.rect;
-      const patioPlaced: Rect[] = [];
-      const patioBlocked: Array<{
-        readonly item: PlacedFurniture;
-        readonly tx: number;
-        readonly ty: number;
-        readonly hw: number;
-        readonly hh: number;
-      }> = [];
-
-      for (const item of patioItems) {
-        const anchor = item.anchor;
-        if (!anchor || anchor.area !== "patio") continue;
-        const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-        const tx = Math.round(nd.x + anchor.rx * nd.w);
-        const ty = Math.round(nd.y + anchor.ry * nd.h);
-        const box = makeItemBox(tx, ty, hw, hh);
-        const outOfPatio =
-          tx < nd.x + 6 || tx > nd.x + nd.w - 6 || ty < nd.y + 6 || ty > nd.y + nd.h - 6;
-        if (!outOfPatio && !patioPlaced.some((pb) => rectsIntersect(box, pb, 0))) {
-          patioPlaced.push(box);
-          applyShift(item, tx, ty);
-        } else {
-          patioBlocked.push({ item, tx, ty, hw, hh });
-        }
-      }
-
-      for (const entry of patioBlocked) {
-        const free = findNearestFreeSpot(
-          entry.tx,
-          entry.ty,
-          entry.hw,
-          entry.hh,
-          nd,
-          [],
-          [],
-          patioPlaced,
-        );
-        patioPlaced.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
-        applyShift(entry.item, free.x, free.y);
-      }
-    }
+    settle(
+      hallwayHomes,
+      nh,
+      (x, y, hw, hh) => isOutsideWalls(x, y, hw, hh, nh, 2),
+      [],
+      hallwayObstacleRects(nextLayout),
+    );
+    settle(patioHomes, nd, (x, y) => isOutsideWalls(x, y, 0, 0, nd, 6), [], []);
 
     if (shifts.size > 0 || anchorsChanged) {
       this.#persist();
@@ -1026,8 +883,7 @@ export class HostRegistry {
 
   setRoomUnlocked(hostId: string, threadId: string, unlocked: boolean): void {
     const key = `${hostId}:${threadId}`;
-    const changed = unlocked ? !this.#unlockedKeys.has(key) : this.#unlockedKeys.has(key);
-    if (!changed) return;
+    if (this.#unlockedKeys.has(key) === unlocked) return;
     if (unlocked) {
       this.#unlockedKeys.add(key);
       this.#privateKeys.delete(key);
@@ -1291,7 +1147,7 @@ export class HostRegistry {
     const updated: PersistedDirectHost = {
       ...existing,
       token: options.token,
-      mcpToken: options.mcpToken ?? existing.mcpToken ?? null,
+      mcpToken: options.mcpToken ?? existing.mcpToken,
     };
     this.#addDirectInternal(updated);
     this.#persist();
@@ -1332,71 +1188,25 @@ export class HostRegistry {
   }
 
   getAllRawThreads(): T3ThreadSummary[] {
-    const all: T3ThreadSummary[] = [];
-    for (const list of this.#threadsByHost.values()) {
-      for (const thread of list) {
-        all.push(thread);
-      }
-    }
-    return all;
+    return [...this.#threadsByHost.values()].flat();
   }
 
   getAllThreads(): T3ThreadSummary[] {
-    const all: T3ThreadSummary[] = [];
-    for (const list of this.#threadsByHost.values()) {
-      for (const thread of list) {
-        if (isVakhterThreadTitle(thread.title)) continue;
-        all.push(thread);
-      }
-    }
-    return all;
+    return this.getAllRawThreads().filter(({ title }) => !isVakhterThreadTitle(title));
   }
 
   getVisibleThreads(): T3ThreadSummary[] {
-    if (this.#pinAllByDefault) {
-      return this.getAllThreads().filter((t) => this.isHostPresent(t.hostId));
-    }
-    const visible: T3ThreadSummary[] = [];
-    for (const thread of this.getAllThreads()) {
-      if (!this.isHostPresent(thread.hostId)) continue;
-      if (this.#pinnedKeys.has(`${thread.hostId}:${thread.id}`)) {
-        visible.push(thread);
-      }
-    }
-    return visible;
+    return this.getAllThreads().filter(
+      ({ hostId, id }) => this.isHostPresent(hostId) && this.isThreadPinned(hostId, id),
+    );
   }
 
   resolveVoiceHost(preferredHostId: string | null, fallbackHostId: string | null): T3HostAdapter | null {
-    const candidates = [preferredHostId, fallbackHostId].filter(
-      (id): id is string => id !== null && id.length > 0,
-    );
-    for (const id of candidates) {
-      const adapter = this.#adapters.get(id);
-      const summary = this.#summaries.get(id);
-      if (adapter && !this.#disabledHostIds.has(id) && summary?.connected && summary.speechAvailable) {
-        return adapter;
-      }
-    }
-    for (const [id, adapter] of this.#adapters) {
-      const summary = this.#summaries.get(id);
-      if (!this.#disabledHostIds.has(id) && summary?.connected && summary.speechAvailable) {
-        return adapter;
-      }
-    }
-    for (const id of candidates) {
-      const adapter = this.#adapters.get(id);
-      const summary = this.#summaries.get(id);
-      if (adapter && !this.#disabledHostIds.has(id) && summary?.connected) {
-        return adapter;
-      }
-    }
-    for (const [id, adapter] of this.#adapters) {
-      const summary = this.#summaries.get(id);
-      if (!this.#disabledHostIds.has(id) && summary?.connected) {
-        return adapter;
-      }
-    }
-    return null;
+    const reachable = [preferredHostId, fallbackHostId, ...this.#adapters.keys()]
+      .filter((id) => id !== null)
+      .filter((id) => this.#adapters.has(id) && this.isHostEnabled(id) && this.#summaries.get(id)?.connected);
+    const id = reachable.find((id) => this.#summaries.get(id)?.speechAvailable) ?? reachable[0];
+    return id === undefined ? null : this.getAdapter(id);
   }
 
   getHostsWithThreads(): { summary: T3HostSummary; threads: T3ThreadSummary[] }[] {

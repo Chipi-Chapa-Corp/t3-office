@@ -36,30 +36,22 @@ it("nobody gestures with full hands or faster than a person can", () => {
 
 it("everybody in the office sees who waved, and both hands of a high five", async () => {
   const office = await startOfficeServer({ port: 0 });
-  const enter = async (name: string) => {
-    const socket = await TestSocket.connect(office.port);
-    socket.send({ type: "join", name });
-    return { socket, id: (await socket.waitFor("welcome")).selfId };
-  };
+  const enter = (name: string) => TestSocket.join(office.port, name);
   const [first, second, watcher] = [await enter("Ann"), await enter("Bob"), await enter("Cat")];
+  const [firstId, secondId] = [first.welcome.selfId, second.welcome.selfId];
   for (const { socket } of [first, second]) socket.send({ type: "move", x: 600, y: 400, facing: "down" });
-  await watcher.socket.waitFor("avatar_updated", ({ avatar }) => avatar.id === second.id);
+  await watcher.socket.waitFor("avatar_updated", ({ avatar }) => avatar.id === secondId);
   first.socket.send({ type: "gesture", gesture: "highFive" });
-  await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === first.id && partnerId === null);
+  await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === firstId && partnerId === null);
   second.socket.send({ type: "gesture", gesture: "highFive" });
-  await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === second.id && partnerId === first.id);
-  await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === first.id && partnerId === second.id);
-  for (const { socket } of [first, second, watcher]) socket.close();
+  await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === secondId && partnerId === firstId);
+  await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === firstId && partnerId === secondId);
   await office.close();
 });
 
 it("somebody on the floor stays there while looking around, is seen by those who come later, and gets up to walk", async () => {
   const office = await startOfficeServer({ port: 0 });
-  const enter = async (name: string) => {
-    const socket = await TestSocket.connect(office.port);
-    socket.send({ type: "join", name });
-    return { socket, welcome: await socket.waitFor("welcome") };
-  };
+  const enter = (name: string) => TestSocket.join(office.port, name);
   const { socket, welcome: { selfId } } = await enter("Ann");
   const move = async (x: number, facing: Facing, stance: Stance | null) => {
     socket.send({ type: "move", x, y: 400, facing });
@@ -79,6 +71,5 @@ it("somebody on the floor stays there while looking around, is seen by those who
   await take("dance", null);
   await take("floor", "floor");
   await move(620, "right", null);
-  for (const one of [socket, late.socket]) one.close();
   await office.close();
 });

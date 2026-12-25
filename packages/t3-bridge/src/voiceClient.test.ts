@@ -10,6 +10,47 @@ function makeSpeechPcm16(samples: number): Uint8Array {
   return new Uint8Array(buf.buffer);
 }
 
+function fakeVoiceHost(host: { status: object; models?: object }) {
+  const calls: Array<{ path: string; body: string }> = [];
+  const answers: Record<string, object | undefined> = {
+    "GET /api/voice/status": host.status,
+    "GET /api/voice/cloud/keys": {},
+    "GET /api/voice/synthesis/local/models": host.models,
+    "POST /api/voice/synthesis/local/stream": { token: "tok-123" },
+  };
+  const transport: T3Transport = {
+    async request(method, path, _headers, body) {
+      calls.push({ path, body: new TextDecoder().decode(body) });
+      const answer = answers[`${method} ${path}`];
+      if (answer) {
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(JSON.stringify(answer)),
+        };
+      }
+      if (method === "GET" && path === "/api/voice/synthesis/audio?token=tok-123") {
+        return {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+          body: new Uint8Array([0x49, 0x44, 0x33]),
+        };
+      }
+      return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+    },
+    async openWebSocket(): Promise<T3SocketHandle> {
+      throw new Error("not used");
+    },
+  };
+  const spoken = () =>
+    JSON.parse(calls.find(({ path }) => path === "/api/voice/synthesis/local/stream")!.body) as {
+      model: string;
+      voice: string;
+      language: string;
+    };
+  return { transport, calls, spoken };
+}
+
 describe("T3VoiceClient rolling live preview", () => {
   it("streams interim transcripts for supportsStreaming:false local models without concurrent overlap", async () => {
     vi.useFakeTimers();
@@ -105,75 +146,28 @@ describe("T3VoiceClient rolling live preview", () => {
 
 describe("T3VoiceClient synthesis and custom-word STT", () => {
   it("picks an installed language-matching synthesis model and fetches audio", async () => {
-    const calls: Array<{ method: string; path: string; body?: string }> = [];
-    const transport: T3Transport = {
-      async request(method, path, _headers, body) {
-        calls.push({
-          method,
-          path,
-          body: body ? new TextDecoder().decode(body) : undefined,
-        });
-        if (method === "GET" && path === "/api/voice/status") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/cloud/keys") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({})),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/synthesis/local/models") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(
-              JSON.stringify({
-                defaultModel: "kokoro",
-                models: [
-                  {
-                    id: "kokoro",
-                    voices: ["af_heart"],
-                    languages: ["en"],
-                    install: { state: "installed" },
-                    recommended: true,
-                  },
-                  {
-                    id: "qwen3-tts",
-                    voices: ["ru_default"],
-                    languages: ["ru", "en"],
-                    install: { state: "installed" },
-                    recommended: false,
-                  },
-                ],
-              }),
-            ),
-          };
-        }
-        if (method === "POST" && path === "/api/voice/synthesis/local/stream") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ token: "tok-123" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/synthesis/audio?token=tok-123") {
-          return {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" },
-            body: new Uint8Array([0x49, 0x44, 0x33]),
-          };
-        }
-        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+    const { transport, spoken } = fakeVoiceHost({
+      status: { supported: true, state: "ready" },
+      models: {
+        defaultModel: "kokoro",
+        models: [
+          {
+            id: "kokoro",
+            voices: ["af_heart"],
+            languages: ["en"],
+            install: { state: "installed" },
+            recommended: true,
+          },
+          {
+            id: "qwen3-tts",
+            voices: ["ru_default"],
+            languages: ["ru", "en"],
+            install: { state: "installed" },
+            recommended: false,
+          },
+        ],
       },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("not used");
-      },
-    };
+    });
 
     const client = new T3VoiceClient(transport);
     const caps = await client.probeCapabilities();
@@ -184,13 +178,7 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
     expect(audio.mimeType).toBe("audio/mpeg");
     expect(audio.bytes).toEqual(new Uint8Array([0x49, 0x44, 0x33]));
 
-    const streamCall = calls.find((c) => c.path === "/api/voice/synthesis/local/stream");
-    expect(streamCall?.body).toBeDefined();
-    const parsed = JSON.parse(streamCall!.body!) as {
-      model: string;
-      voice: string;
-      language: string;
-    };
+    const parsed = spoken();
     expect(parsed.model).toBe("qwen3-tts");
     expect(parsed.voice).toBe("ru_default");
     expect(parsed.language).toBe("ru");
@@ -217,165 +205,56 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
       /does not expose local voice synthesis/i,
     );
 
-    let capturedBody = "";
-    const multilingualTransport: T3Transport = {
-      async request(method, path, _headers, body) {
-        if (method === "GET" && path === "/api/voice/status") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/cloud/keys") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({})),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/synthesis/local/models") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(
-              JSON.stringify({
-                defaultModel: "kitten-tts-2",
-                models: [
-                  {
-                    id: "kitten-tts-2",
-                    voices: ["Arabic", "English", "Russian", "RussianSpaceControl"],
-                    languages: ["ar", "en", "ru"],
-                    install: { state: "installed" },
-                    recommended: true,
-                  },
-                ],
-              }),
-            ),
-          };
-        }
-        if (method === "POST" && path === "/api/voice/synthesis/local/stream") {
-          capturedBody = body ? new TextDecoder().decode(body) : "";
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ token: "ru-tok" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/synthesis/audio?token=ru-tok") {
-          return {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" },
-            body: new Uint8Array([0x49, 0x44, 0x33]),
-          };
-        }
-        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+    const multilingual = fakeVoiceHost({
+      status: { supported: true, state: "ready" },
+      models: {
+        defaultModel: "kitten-tts-2",
+        models: [
+          {
+            id: "kitten-tts-2",
+            voices: ["Arabic", "English", "Russian", "RussianSpaceControl"],
+            languages: ["ar", "en", "ru"],
+            install: { state: "installed" },
+            recommended: true,
+          },
+        ],
       },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("not used");
-      },
-    };
+    });
 
-    const ruClient = new T3VoiceClient(multilingualTransport);
+    const ruClient = new T3VoiceClient(multilingual.transport);
     await ruClient.synthesizeSpeechAudio("Вахтёр на связи!");
-    const parsed = JSON.parse(capturedBody) as { voice: string; language: string };
+    const parsed = multilingual.spoken();
     expect(parsed.language).toBe("ru");
     expect(parsed.voice).toBe("Russian");
 
-    let supertonicBody = "";
-    const supertonicTransport: T3Transport = {
-      async request(method, path, _headers, body) {
-        if (method === "GET" && path === "/api/voice/status") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/cloud/keys") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({})),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/synthesis/local/models") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(
-              JSON.stringify({
-                defaultModel: "kokoro-82m",
-                models: [
-                  {
-                    id: "supertonic-3",
-                    voices: ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"],
-                    languages: ["en", "ru"],
-                    install: { state: "installed" },
-                    recommended: false,
-                  },
-                ],
-              }),
-            ),
-          };
-        }
-        if (method === "POST" && path === "/api/voice/synthesis/local/stream") {
-          supertonicBody = body ? new TextDecoder().decode(body) : "";
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ token: "st-tok" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/synthesis/audio?token=st-tok") {
-          return {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" },
-            body: new Uint8Array([0x49, 0x44, 0x33]),
-          };
-        }
-        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+    const supertonic = fakeVoiceHost({
+      status: { supported: true, state: "ready" },
+      models: {
+        defaultModel: "kokoro-82m",
+        models: [
+          {
+            id: "supertonic-3",
+            voices: ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"],
+            languages: ["en", "ru"],
+            install: { state: "installed" },
+            recommended: false,
+          },
+        ],
       },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("not used");
-      },
-    };
+    });
 
-    const stClient = new T3VoiceClient(supertonicTransport);
+    const stClient = new T3VoiceClient(supertonic.transport);
     await stClient.synthesizeSpeechAudio("Готово, приём!");
-    const stParsed = JSON.parse(supertonicBody) as { model: string; voice: string; language: string };
+    const stParsed = supertonic.spoken();
     expect(stParsed.model).toBe("supertonic-3");
     expect(stParsed.voice).toBe("M4");
     expect(stParsed.language).toBe("ru");
   });
 
   it("reuses cached capabilities on consecutive startLiveStream calls without re-probing", async () => {
-    let statusCalls = 0;
-    const transport: T3Transport = {
-      async request(method, path) {
-        if (method === "GET" && path === "/api/voice/status") {
-          statusCalls += 1;
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(
-              JSON.stringify({ supported: true, state: "ready", supportsStreaming: false }),
-            ),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/cloud/keys") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({})),
-          };
-        }
-        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
-      },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("not used");
-      },
-    };
+    const { transport, calls } = fakeVoiceHost({
+      status: { supported: true, state: "ready", supportsStreaming: false },
+    });
 
     const client = new T3VoiceClient(transport);
     const s1 = await client.startLiveStream({
@@ -394,6 +273,6 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
     });
     s2.abort();
 
-    expect(statusCalls).toBe(1);
+    expect(calls.filter(({ path }) => path === "/api/voice/status")).toHaveLength(1);
   });
 });

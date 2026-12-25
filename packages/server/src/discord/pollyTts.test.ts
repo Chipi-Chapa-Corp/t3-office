@@ -111,7 +111,7 @@ describe("pollyTts", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const abort = new AbortController();
-    const { stream } = await openPollyTtsPcm48kStereoStream("Привет, команда", TEST_CONFIG, abort.signal);
+    const stream = await openPollyTtsPcm48kStereoStream("Привет, команда", TEST_CONFIG, abort.signal);
 
     const firstChunk = await new Promise<Buffer>((resolve, reject) => {
       stream.once("data", (chunk: Buffer) => resolve(chunk));

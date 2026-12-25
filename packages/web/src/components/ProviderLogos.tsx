@@ -27,14 +27,6 @@ function Mark({
   );
 }
 
-export function OpenAiLogo(props: LogoProps) {
-  return <Mark {...props} brand="codex" fill="#F5F5F4" />;
-}
-
-export function ClaudeLogo(props: LogoProps) {
-  return <Mark {...props} brand="claude" fill="#D97757" />;
-}
-
 function Jewel({ brand, ...props }: LogoProps & { brand: "gemini" | "generic" }) {
   const gradient = useId();
   const gemini = brand === "gemini";
@@ -50,18 +42,10 @@ function Jewel({ brand, ...props }: LogoProps & { brand: "gemini" | "generic" })
   );
 }
 
-export function GeminiLogo(props: LogoProps) {
-  return <Jewel {...props} brand="gemini" />;
-}
-
-export function GenericModelLogo(props: LogoProps) {
-  return <Jewel {...props} brand="generic" />;
-}
-
 export function ProviderLogo({ provider, ...props }: LogoProps & { provider: string | null }) {
   const name = provider?.toLowerCase() ?? "";
-  if (/claude|anthropic|sonnet|opus|haiku|fable/.test(name)) return <ClaudeLogo {...props} />;
-  if (/codex|openai|gpt|astra|luna|\bsol\b/.test(name)) return <OpenAiLogo {...props} />;
-  if (/gemini|antigravity|google|neon|carbon|hydrogen/.test(name)) return <GeminiLogo {...props} />;
-  return <GenericModelLogo {...props} />;
+  if (/claude|anthropic|sonnet|opus|haiku|fable/.test(name)) return <Mark {...props} brand="claude" fill="#D97757" />;
+  if (/codex|openai|gpt|astra|luna|\bsol\b/.test(name)) return <Mark {...props} brand="codex" fill="#F5F5F4" />;
+  if (/gemini|antigravity|google|neon|carbon|hydrogen/.test(name)) return <Jewel {...props} brand="gemini" />;
+  return <Jewel {...props} brand="generic" />;
 }

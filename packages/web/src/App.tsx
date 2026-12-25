@@ -110,6 +110,7 @@ import { OfficeLantern, OfficeLoader } from "./components/OfficeLoader.tsx";
 import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
+  type MopScrubEvent,
   type SmokePuffEvent,
   type ThrownAgentEvent,
   type ThrownFurnitureEvent,
@@ -329,13 +330,13 @@ export function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const [graphicsLife, setGraphicsLife] = useState(0);
   const [areGraphicsLost, setGraphicsLost] = useState(false);
-  const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
     readonly loginUrl: string;
     readonly errorMessage: string | null;
   } | null>(null);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
+  const identityReady = identity !== null;
   const [nameInput, setNameInput] = useState("");
   const [selfLook, setSelfLook] = useState<string | null>(null);
   const [showWardrobe, setShowWardrobe] = useState(false);
@@ -419,16 +420,7 @@ export function App() {
   );
   const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
   const [thrownAgentEvents, setThrownAgentEvents] = useState<ThrownAgentEvent[]>([]);
-  const [mopScrubEvents, setMopScrubEvents] = useState<
-    Array<{
-      readonly id: string;
-      readonly avatarId: string;
-      readonly x: number;
-      readonly y: number;
-      readonly erasedCount: number;
-      readonly timestamp: number;
-    }>
-  >([]);
+  const [mopScrubEvents, setMopScrubEvents] = useState<MopScrubEvent[]>([]);
   const [graffitiStrokes, setGraffitiStrokes] = useState<GraffitiStroke[]>([]);
   const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
   const [selfHoldingMop, setSelfHoldingMop] = useState(false);
@@ -478,7 +470,6 @@ export function App() {
     readonly maxSips: number;
   } | null>(null);
   const [holdingDrinkBtn, setHoldingDrinkBtn] = useState(false);
-  const drinkHoldTimerRef = useRef<number | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
   const [matchLink] = useState(() => new MatchLink((message) => clientRef.current?.send(message)));
@@ -606,7 +597,6 @@ export function App() {
       if (id.displayName.length > 0) {
         setNameInput(id.displayName);
       }
-      setIdentityReady(true);
     };
     const remembered = identityProvider.rememberedIdentity();
     if (remembered) enterAs(remembered);
@@ -642,10 +632,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!connected || joined || !identityReady || !identity) return;
+    if (!connected || joined || !identity) return;
     if (identity.displayName.trim().length === 0) return;
     clientRef.current?.send(joinMessage(identity, matchLink.resumeFrom));
-  }, [connected, joined, identityReady, identity, matchLink]);
+  }, [connected, joined, identity, matchLink]);
 
   useEffect(() => {
     if (!sceneReady) return;
@@ -709,10 +699,6 @@ export function App() {
       const d = self?.heldDrink ?? null;
       setSelfDrinkLabel((prev) => {
         if (!d || d.sipsLeft <= 0) {
-          if (drinkHoldTimerRef.current !== null) {
-            window.clearInterval(drinkHoldTimerRef.current);
-            drinkHoldTimerRef.current = null;
-          }
           setHoldingDrinkBtn(false);
           return null;
         }
@@ -907,40 +893,11 @@ export function App() {
           return;
         }
         if (msg.type === "agent_thrown") {
-          setThrownAgentEvents((prev) => [
-            ...prev.slice(-16),
-            {
-              id: msg.id,
-              zoneId: msg.zoneId,
-              provider: msg.provider,
-              throwerId: msg.throwerId,
-              throwerName: msg.throwerName,
-              fromX: msg.fromX,
-              fromY: msg.fromY,
-              toX: msg.toX,
-              toY: msg.toY,
-              hitAvatarId: msg.hitAvatarId,
-              hitAvatarName: msg.hitAvatarName,
-              stunDurationMs: msg.stunDurationMs,
-              flightMs: msg.flightMs,
-              dizzyMs: msg.dizzyMs,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setThrownAgentEvents((prev) => [...prev.slice(-16), msg]);
           return;
         }
         if (msg.type === "mop_scrub_fx") {
-          setMopScrubEvents((prev) => [
-            ...prev.slice(-24),
-            {
-              id: msg.id,
-              avatarId: msg.avatarId,
-              x: msg.x,
-              y: msg.y,
-              erasedCount: msg.erasedCount,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setMopScrubEvents((prev) => [...prev.slice(-24), msg]);
           return;
         }
         if (msg.type === "state_sync") {
@@ -1014,44 +971,12 @@ export function App() {
           return;
         }
         if (msg.type === "furniture_thrown") {
-          setThrownFurnitureEvents((prev) => [
-            ...prev.slice(-16),
-            {
-              id: msg.id,
-              throwerId: msg.throwerId,
-              throwerName: msg.throwerName,
-              kind: msg.kind,
-              fromX: msg.fromX,
-              fromY: msg.fromY,
-              toX: msg.toX,
-              toY: msg.toY,
-              hitAvatarId: msg.hitAvatarId,
-              hitAvatarName: msg.hitAvatarName,
-              stunDurationMs: msg.stunDurationMs,
-              flightMs: msg.flightMs,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setThrownFurnitureEvents((prev) => [...prev.slice(-16), msg]);
           return;
         }
         if (msg.type === "furniture_interaction") {
           const eventId = interactionSeqRef.current++;
-          setFurnitureInteractions((prev) => [
-            ...prev.slice(-24),
-            {
-              id: eventId,
-              furnitureId: msg.furnitureId,
-              kind: msg.kind,
-              actorId: msg.actorId,
-              actorName: msg.actorName,
-              reels: msg.reels,
-              outcome: msg.outcome,
-              label: msg.label,
-              lit: msg.lit,
-              track: msg.track,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setFurnitureInteractions((prev) => [...prev.slice(-24), { ...msg, id: eventId }]);
           return;
         }
         if (msg.type === "avatar_updated") {
@@ -1203,16 +1128,7 @@ export function App() {
         }
         if (msg.type === "minigame_event") {
           if (!matchLink.accept(msg)) return;
-          const evId = matchEventSeqRef.current++;
-          const ev: MiniGameMatchEvent = {
-            id: evId,
-            furnitureId: msg.furnitureId,
-            kind: msg.kind,
-            actorId: msg.actorId,
-            actorName: msg.actorName,
-            payload: msg.payload,
-            timestamp: msg.timestamp,
-          };
+          const ev: MiniGameMatchEvent = { ...msg, id: matchEventSeqRef.current++ };
           if (isRealtimeMatchPayload(msg.payload)) {
             for (const listener of realtimeMatchListenersRef.current) {
               listener(ev);
@@ -1481,16 +1397,12 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [isInAgentZone, activeZone?.hostId, activeZone?.targetThreadId, joined]);
 
-  const handleJoin = async (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent, namelessIdentity: RoomIdentity) => {
     e.preventDefault();
     soundEngine.unlock();
     const cleanName = nameInput.trim() || "Guest";
     identityProvider.saveDisplayName(cleanName);
-    const nextIdentity: RoomIdentity = {
-      externalUserId: identity?.externalUserId ?? crypto.randomUUID(),
-      displayName: cleanName,
-      voiceSource: identity?.voiceSource ?? "browser",
-    };
+    const nextIdentity: RoomIdentity = { ...namelessIdentity, displayName: cleanName };
     setIdentity(nextIdentity);
     clientRef.current?.send(joinMessage(nextIdentity));
   };
@@ -1591,6 +1503,12 @@ export function App() {
     },
     [avatarStore],
   );
+
+  const handlePutDownDrink = (sipsLeft: number) => {
+    if (!holdingDrinkBtn) return;
+    setHoldingDrinkBtn(false);
+    handleDrinkState(false, sipsLeft);
+  };
 
   const handleFinishMiniGame = useCallback(
     (furnitureId: string, score: number, won: boolean, summary: string) => {
@@ -1764,26 +1682,10 @@ export function App() {
       return;
     }
     const anyEnabled = ownedHosts.some((h) => h.enabled);
-    if (t3Online || anyEnabled) {
-      for (const host of ownedHosts) {
-        if (host.enabled) {
-          clientRef.current?.send({
-            type: "toggle_host",
-            hostId: host.id,
-            enabled: false,
-          });
-        }
-      }
-      return;
-    }
     for (const host of ownedHosts) {
-      clientRef.current?.send({
-        type: "toggle_host",
-        hostId: host.id,
-        enabled: true,
-      });
+      if (host.enabled === anyEnabled) handleToggleHost(host.id, !anyEnabled);
     }
-  }, [ownedHosts, t3Online]);
+  }, [ownedHosts, handleToggleHost]);
 
   useEffect(() => {
     if (!joined) return;
@@ -2038,8 +1940,8 @@ export function App() {
         return false;
       }
 
-      if (repliedZone && robotAsk) {
-        if (!robotAsk.answerInWords(text)) {
+      const settle = (isSent: boolean): boolean => {
+        if (!isSent) {
           showError("Connection lost — message kept in draft. Retry in a second.");
           return false;
         }
@@ -2047,41 +1949,29 @@ export function App() {
         lastSentDraftRef.current = { text, sentAt: Date.now() };
         localStorage.removeItem(draftStorageKey);
         return true;
+      };
+
+      if (repliedZone && robotAsk) {
+        return settle(robotAsk.answerInWords(text));
       }
 
       if (isInVakhterZone) {
-        const ok = client.send({
+        return settle(client.send({
           type: "send_vakhter_message",
           text,
           attachments,
-        });
-        if (!ok) {
-          showError("Connection lost — message kept in draft. Retry in a second.");
-          return false;
-        }
-        stopVoiceForSend(client);
-        lastSentDraftRef.current = { text, sentAt: Date.now() };
-        localStorage.removeItem(draftStorageKey);
-        return true;
+        }));
       }
 
       if (isInAgentZone && activeZone?.hostId && activeZone.targetThreadId) {
-        const ok = client.send({
+        return settle(client.send({
           type: "send_message",
           hostId: activeZone.hostId,
           threadId: activeZone.targetThreadId,
           text,
           mode,
           attachments,
-        });
-        if (!ok) {
-          showError("Connection lost — message kept in draft. Retry in a second.");
-          return false;
-        }
-        stopVoiceForSend(client);
-        lastSentDraftRef.current = { text, sentAt: Date.now() };
-        localStorage.removeItem(draftStorageKey);
-        return true;
+        }));
       }
 
       if (!selectedQuickHost) {
@@ -2089,7 +1979,7 @@ export function App() {
         return false;
       }
       const isScratch = !quickProject;
-      const ok = client.send({
+      return settle(client.send({
         type: "launch_thread",
         hostId: selectedQuickHost.id,
         projectId: quickProject?.id ?? null,
@@ -2101,15 +1991,7 @@ export function App() {
         modelSelection: quickModelSelection ?? undefined,
         runtimeMode: quickRuntimeMode,
         interactionMode: quickInteractionMode,
-      });
-      if (!ok) {
-        showError("Connection lost — message kept in draft. Retry in a second.");
-        return false;
-      }
-      stopVoiceForSend(client);
-      lastSentDraftRef.current = { text, sentAt: Date.now() };
-      localStorage.removeItem(draftStorageKey);
-      return true;
+      }));
     },
     [
       stopTypingState,
@@ -2150,10 +2032,9 @@ export function App() {
         if (ownerUserId === selfId) return true;
         if (hasIdMatchedHost) return false;
       }
-      const myName = (identity?.displayName || nameInput).trim().toLowerCase();
-      return myName.length > 0 && ownerName.trim().toLowerCase() === myName;
+      return myNameLower.length > 0 && ownerName.trim().toLowerCase() === myNameLower;
     },
-    [ownedHostIds, selfId, hasIdMatchedHost, identity, nameInput],
+    [ownedHostIds, selfId, hasIdMatchedHost, myNameLower],
   );
   const isActiveRoomOwner = activeRoom !== null && isOwnRoom(activeRoom);
 
@@ -2534,7 +2415,6 @@ export function App() {
         selection={activeThreadModelSelection}
         runtimeMode={activeThreadRuntimeMode}
         interactionMode={activeThreadInteractionMode}
-        canEditModes={false}
         disabled={activeComposerDisabled}
         onChangeSelection={handleConfigureActiveThread}
       />
@@ -2575,7 +2455,7 @@ export function App() {
   const blockedByJoinModal =
     Boolean(authLoginPrompt) ||
     Boolean(identityFailed) ||
-    (identityReady && !joined && (!identity || identity.displayName.trim().length === 0));
+    (!joined && identity?.displayName.trim() === "");
 
   return (
     <div className="app-shell">
@@ -2619,7 +2499,6 @@ export function App() {
             graffitiStrokes={graffitiStrokes}
             buildMode={buildMode}
             buildTool={buildTool}
-            sidebarWidth={0}
             behindBlur={expandedChatOpen && isInAgentZone}
             serverClockOffsetMs={serverClockOffsetMs}
             weatherSeed={weatherSeed}
@@ -2962,21 +2841,9 @@ export function App() {
                 setHoldingDrinkBtn(true);
                 handleDrinkState(true, selfDrinkLabel.sipsLeft);
               }}
-              onPointerUp={() => {
-                if (!holdingDrinkBtn) return;
-                setHoldingDrinkBtn(false);
-                handleDrinkState(false, selfDrinkLabel.sipsLeft);
-              }}
-              onPointerLeave={() => {
-                if (!holdingDrinkBtn) return;
-                setHoldingDrinkBtn(false);
-                handleDrinkState(false, selfDrinkLabel.sipsLeft);
-              }}
-              onPointerCancel={() => {
-                if (!holdingDrinkBtn) return;
-                setHoldingDrinkBtn(false);
-                handleDrinkState(false, selfDrinkLabel.sipsLeft);
-              }}
+              onPointerUp={() => handlePutDownDrink(selfDrinkLabel.sipsLeft)}
+              onPointerLeave={() => handlePutDownDrink(selfDrinkLabel.sipsLeft)}
+              onPointerCancel={() => handlePutDownDrink(selfDrinkLabel.sipsLeft)}
               title={`${selfDrinkLabel.name} (hold F or hold can)`}
               aria-label={`Drink ${selfDrinkLabel.name}`}
             >
@@ -3011,23 +2878,9 @@ export function App() {
                       <rect
                         className="drink-can-liquid"
                         x="5"
-                        y={
-                          14 +
-                          42 *
-                            (1 -
-                              Math.max(
-                                0,
-                                Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                              ))
-                        }
+                        y={14 + 42 * (1 - selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         width="28"
-                        height={
-                          42 *
-                          Math.max(
-                            0,
-                            Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                          )
-                        }
+                        height={42 * (selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         fill={selfDrinkLabel.color}
                       />
                     </g>
@@ -3064,23 +2917,9 @@ export function App() {
                       <rect
                         className="drink-can-liquid"
                         x="7"
-                        y={
-                          10 +
-                          48 *
-                            (1 -
-                              Math.max(
-                                0,
-                                Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                              ))
-                        }
+                        y={10 + 48 * (1 - selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         width="30"
-                        height={
-                          48 *
-                          Math.max(
-                            0,
-                            Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                          )
-                        }
+                        height={48 * (selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         fill={selfDrinkLabel.color}
                       />
                     </g>
@@ -3193,7 +3032,6 @@ export function App() {
                         selection={quickModelSelection}
                         runtimeMode={quickRuntimeMode}
                         interactionMode={quickInteractionMode}
-                        canEditModes
                         onChangeSelection={handleChangeQuickModelSelection}
                         onChangeRuntimeMode={handleChangeQuickRuntimeMode}
                         onChangeInteractionMode={handleChangeQuickInteractionMode}
@@ -3388,9 +3226,9 @@ export function App() {
         </div>
       )}
 
-      {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
+      {!joined && identity?.displayName.trim() === "" && (
         <div className="join-overlay">
-          <form className="modal" onSubmit={handleJoin}>
+          <form className="modal" onSubmit={(e) => handleJoin(e, identity)}>
             <h1 className="brand">
               <OfficeLantern />
               {roomName}

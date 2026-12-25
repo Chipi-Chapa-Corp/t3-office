@@ -1,10 +1,9 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { ServerMessageSchema, type ClientMessage, type ServerMessage } from "@t3-office/protocol";
 import { FakeVoiceCall } from "./discord/fakeVoiceCall.ts";
 import { startOfficeServer, type RunningOfficeServer } from "./index.ts";
+import { answerWithTasks, callOfficeTool, listOfficeTools, startFakeT3Host } from "./testMcp.ts";
 
 const discord = vi.hoisted(() => ({ call: null as unknown }));
 
@@ -40,49 +39,9 @@ function tone(durationMs: number, channels: 1 | 2): Buffer {
   return pcm;
 }
 
-async function startT3Host(threadIds: readonly string[]): Promise<{ server: http.Server; launchMessages: readonly string[] }> {
-  const launchMessages: string[] = [];
-  const answers: Record<string, unknown> = {
-    t3_project_list: { projects: [{ id: "project", name: "App", path: "/tmp/app" }] },
-    t3_thread_list: {
-      threads: threadIds.map((id) => ({
-        id,
-        projectId: "project",
-        title: `Task ${id}`,
-        status: "running",
-        updatedAt: new Date().toISOString(),
-      })),
-    },
-  };
-  const server = http.createServer(async (req, res) => {
-    if (req.url !== "/mcp") {
-      res.writeHead(404).end();
-      return;
-    }
-    let body = "";
-    for await (const chunk of req) body += String(chunk);
-    const { id, method, params } = JSON.parse(body);
-    if (params?.name === "t3_thread_launch") launchMessages.push(params.arguments.message);
-    const result =
-      method === "tools/call"
-        ? { content: [{ type: "text", text: JSON.stringify(answers[params.name] ?? {}) }] }
-        : { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "t3", version: "1" }, tools: [] };
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { server, launchMessages };
-}
-
-interface McpResult {
-  readonly isError?: boolean;
-  readonly structuredContent: Record<string, unknown>;
-  readonly tools: ReadonlyArray<{ readonly name: string }>;
-}
-
 describe("agent speech in a voice call", () => {
   let call: FakeVoiceCall;
-  let t3: Awaited<ReturnType<typeof startT3Host>>;
+  let t3: Awaited<ReturnType<typeof startFakeT3Host>>;
   let office: RunningOfficeServer;
   let browser: WebSocket;
   let hostId: string;
@@ -98,21 +57,10 @@ describe("agent speech in a voice call", () => {
     }, { timeout: 8_000, interval: 20 });
   }
 
-  async function mcp(method: string, params: object, token = TOKEN) {
-    const res = await fetch(`http://127.0.0.1:${office.port}/mcp`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-T3-Office-Owner-Token": token },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    return ((await res.json()) as { result: McpResult }).result;
-  }
-
-  const useTool = (name: string, args: object, token?: string) =>
-    mcp("tools/call", { name, arguments: args }, token);
+  const useTool = (name: string, args: object, token = TOKEN) => callOfficeTool(office.port, name, args, token);
   const speak = async (threadId: string, text = "Тесты готовы") =>
     (await useTool("office_speak", { threadId, text })).structuredContent;
-  const toolNames = async (token?: string) =>
-    (await mcp("tools/list", {}, token)).tools.map((tool) => tool.name);
+  const toolNames = (token = TOKEN) => listOfficeTools(office.port, token);
   const isAudible = () => call.audibleSince(Date.now() - 100).length > 0;
 
   beforeEach(async () => {
@@ -124,13 +72,13 @@ describe("agent speech in a voice call", () => {
     );
     call = new FakeVoiceCall();
     discord.call = call;
-    t3 = await startT3Host(["room-1", "room-2", "unpinned"]);
+    t3 = await startFakeT3Host(TOKEN, answerWithTasks(["room-1", "room-2", "unpinned"]));
     office = await startOfficeServer({
       port: 0,
       allowPrivateHosts: true,
       discordBotToken: "test",
       azureSpeech: { key: "k", region: "r", voice: "v" },
-      initialT3Url: `http://127.0.0.1:${(t3.server.address() as AddressInfo).port}`,
+      initialT3Url: `http://127.0.0.1:${t3.port}`,
       initialT3Token: TOKEN,
       initialT3Name: "Alice PC",
       initialT3OwnerName: "Alice",
@@ -148,7 +96,7 @@ describe("agent speech in a voice call", () => {
   afterEach(async () => {
     browser.close();
     await office.close();
-    t3.server.close();
+    await t3.close();
     vi.restoreAllMocks();
   });
 
@@ -169,7 +117,8 @@ describe("agent speech in a voice call", () => {
     await launch();
     await allowSpeech();
     await launch();
-    expect(t3.launchMessages.map((message) => message.includes("office_speak"))).toEqual([false, true]);
+    const launches = t3.calls.filter(({ name }) => name === "t3_thread_launch");
+    expect(launches.map(({ args }) => String(args.message).includes("office_speak"))).toEqual([false, true]);
   });
 
   it("lets only agents of the consenting owner's rooms speak, locked or not", async () => {

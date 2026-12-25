@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import prism from "prism-media";
-import type { T3HostSummary, T3Message, T3ReadThreadResult, T3ThreadStatus } from "@t3-office/protocol";
+import type { T3Message, T3ThreadStatus } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import {
   cleanTextForSpeech,
@@ -8,6 +8,7 @@ import {
   downsample48kStereoTo16kMono,
   generateIntercomChimePcm48kStereo,
 } from "./audioPcm.ts";
+import { hear, loudPcm16, makeMessage, summaryOf } from "./callSimulator.ts";
 import {
   VakhterHotwordAccumulator,
   isBargeInCancel,
@@ -18,18 +19,7 @@ import {
 import { VakhterSession } from "./vakhterSession.ts";
 import { OFFICE_BRIEFING } from "../officeBriefing.ts";
 import { VoiceRouter } from "../voiceRouter.ts";
-import { countHumansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
-
-function makeLoudPcm16(durationMs: number, sampleRate = 16_000): Uint8Array {
-  const samples = Math.floor((sampleRate * durationMs) / 1000);
-  const out = new Uint8Array(samples * 2);
-  const view = new DataView(out.buffer);
-  for (let i = 0; i < samples; i += 1) {
-    const val = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 12_000);
-    view.setInt16(i * 2, val, true);
-  }
-  return out;
-}
+import { humansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
 
 describe("VakhterHotwordAccumulator", () => {
   it("handles a single-breath Russian command with wake and send words", () => {
@@ -227,54 +217,22 @@ describe("VakhterSession end-to-end orchestration", () => {
       launchThread: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {
-          messages.push({
-            id: "a1",
-            role: "assistant",
-            author: "assistant",
-            text: "Агент WearOS уже почти закончил, **осталось минуты две**.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a1", "Агент WearOS уже почти закончил, **осталось минуты две**."));
           threadStatus = "idle";
         }, 25);
         return "thread-vakhter-1";
       }),
       sendMessage: vi.fn(async () => {}),
-      settleThread: vi.fn(async () => {}),
       archiveThread: vi.fn(async () => {}),
       unarchiveThread: vi.fn(async () => {}),
-      readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
         bytes: new Uint8Array([0x49, 0x44, 0x33]),
       })),
     } as unknown as T3HostAdapter;
 
-    const hostSummary: T3HostSummary = {
-      id: "host-1",
-      name: "Local Sele",
-      ownerName: "Artem",
-      mode: "direct",
-      connected: true,
-      enabled: true,
-      speechAvailable: true,
-      localSpeechReady: true,
-      ttsAvailable: true,
-      projects: [],
-      providers: [],
-      threadsCount: 1,
-      lastError: null,
-    };
+    const hostSummary = summaryOf("Artem", { id: "host-1", name: "Local Sele" });
 
     const playedAudio: Uint8Array[] = [];
     const playedChimes: string[] = [];
@@ -314,20 +272,8 @@ describe("VakhterSession end-to-end orchestration", () => {
       },
     });
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 150,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
+    hear(session, "u1", "Artem", 150);
 
     await vi.waitFor(() => {
       expect(playedAudio.length).toBe(1);
@@ -361,33 +307,15 @@ describe("VakhterSession end-to-end orchestration", () => {
       launchThread: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {
-          messages.push({
-            id: "a1",
-            role: "assistant",
-            author: "assistant",
-            text: "Всё работает отлично.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a1", "Всё работает отлично."));
           threadStatus = "idle";
         }, 15);
         return "thread-1";
       }),
       sendMessage: vi.fn(async () => {}),
-      settleThread: vi.fn(async () => {}),
       archiveThread: vi.fn(async () => {}),
       unarchiveThread: vi.fn(async () => {}),
-      readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus })),
       synthesizeSpeech: vi.fn(async () => {
         throw new Error("T3 host does not expose local voice synthesis");
       }),
@@ -404,40 +332,12 @@ describe("VakhterSession end-to-end orchestration", () => {
       })),
     } as unknown as T3HostAdapter;
 
-    const summaries: T3HostSummary[] = [
-      {
-        id: "host-stt",
-        name: "STT Only",
-        ownerName: "Artem",
-        mode: "direct",
-        connected: true,
-        enabled: true,
-        speechAvailable: true,
-        localSpeechReady: true,
-        ttsAvailable: false,
-        projects: [],
-        providers: [],
-        threadsCount: 1,
-        lastError: null,
-      },
-      {
-        id: "host-tts",
-        name: "TTS Host",
-        ownerName: "Vasya",
-        mode: "direct",
-        connected: true,
-        enabled: true,
-        speechAvailable: false,
-        localSpeechReady: false,
-        ttsAvailable: true,
-        projects: [],
-        providers: [],
-        threadsCount: 0,
-        lastError: null,
-      },
+    const summaries = [
+      summaryOf("Artem", { id: "host-stt", name: "STT Only", ttsAvailable: false }),
+      summaryOf("Vasya", { id: "host-tts", name: "TTS Host" }),
     ];
 
-    const played: Array<{ bytes: Uint8Array; mimeType: string }> = [];
+    const played: Uint8Array[] = [];
     const fallbackSynthesizeSpeech = vi.fn(async () => ({
       mimeType: "audio/wav",
       bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
@@ -459,27 +359,21 @@ describe("VakhterSession end-to-end orchestration", () => {
       guildId: "g1",
       channelName: "Dev Call",
       output: {
-        playEncodedAudio: async (bytes, mimeType) => {
-          played.push({ bytes, mimeType });
+        playEncodedAudio: async (bytes) => {
+          played.push(bytes);
         },
         playChime: async () => {},
       },
     });
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
 
     await vi.waitFor(() => {
       expect(played.length).toBe(1);
       expect(session.getStatus().phase).toBe("idle");
     });
     expect(ttsHost.synthesizeSpeech).toHaveBeenCalledWith("Всё работает отлично.");
-    expect(played[0]?.mimeType).toBe("audio/mpeg");
+    expect(played[0]).toEqual(new Uint8Array([0x49, 0x44, 0x33, 0x01]));
     expect(fallbackSynthesizeSpeech).not.toHaveBeenCalled();
 
     ttsHost.synthesizeSpeech = vi.fn(async () => {
@@ -488,34 +382,19 @@ describe("VakhterSession end-to-end orchestration", () => {
     sttHost.sendMessage = vi.fn(async () => {
       threadStatus = "running";
       setTimeout(() => {
-        messages.push({
-          id: "a2",
-          role: "assistant",
-          author: "assistant",
-          text: "Переключился на локальный голос.",
-          createdAt: new Date().toISOString(),
-          attachments: [],
-          toolName: null,
-          status: "completed",
-        });
+        messages.push(makeMessage("a2", "Переключился на локальный голос."));
         threadStatus = "idle";
       }, 15);
     });
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 200,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 200);
 
     await vi.waitFor(() => {
       expect(played.length).toBe(2);
       expect(session.getStatus().phase).toBe("idle");
     });
     expect(fallbackSynthesizeSpeech).toHaveBeenCalledWith("Переключился на локальный голос.");
-    expect(played[1]?.mimeType).toBe("audio/wav");
+    expect(played[1]).toEqual(new Uint8Array([0x52, 0x49, 0x46, 0x46]));
     expect(sttHost.archiveThread).not.toHaveBeenCalled();
 
     session.updateChannelName("Moved Room");
@@ -537,16 +416,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       launchThread: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {
-          messages.push({
-            id: "a1",
-            role: "assistant",
-            author: "assistant",
-            text: "Готово!",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a1", "Готово!"));
           threadStatus = "idle";
         }, 15);
         return "thread-text-1";
@@ -554,48 +424,16 @@ describe("VakhterSession end-to-end orchestration", () => {
       sendMessage: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {
-          messages.push({
-            id: "a2",
-            role: "assistant",
-            author: "assistant",
-            text: "Принято.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a2", "Принято."));
           threadStatus = "idle";
         }, 15);
       }),
-      readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
-      settleThread: vi.fn(async () => {}),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus })),
       archiveThread: vi.fn(async () => {}),
       unarchiveThread: vi.fn(async () => {}),
     } as unknown as T3HostAdapter;
 
-    const hostSummary: T3HostSummary = {
-      id: "host-1",
-      name: "Local Sele",
-      ownerName: "Artem",
-      mode: "direct",
-      connected: true,
-      enabled: true,
-      speechAvailable: false,
-      localSpeechReady: false,
-      ttsAvailable: false,
-      projects: [],
-      providers: [],
-      threadsCount: 0,
-      lastError: null,
-    };
+    const hostSummary = summaryOf("Artem", { id: "host-1", name: "Local Sele", ttsAvailable: false });
 
     const session = new VakhterSession({
       enabled: true,
@@ -638,8 +476,8 @@ describe("Discord voice resilience", () => {
       { id: "uncached-human", channelId: "ch-1", member: null },
       { id: "other-channel-human", channelId: "ch-2", member: null },
     ];
-    expect(countHumansInVoiceChannel(voiceStates, "ch-1", "bot-self")).toBe(1);
-    expect(countHumansInVoiceChannel(voiceStates, "ch-3", "bot-self")).toBe(0);
+    expect(humansInVoiceChannel(voiceStates, "ch-1", "bot-self")).toHaveLength(1);
+    expect(humansInVoiceChannel(voiceStates, "ch-3", "bot-self")).toHaveLength(0);
   });
 
   it("handles concurrent prism Opus encoders and decoders without WASM heap corruption", () => {
@@ -810,33 +648,12 @@ describe("Discord voice resilience", () => {
       mode: "direct",
       launchThread: vi.fn(async () => "thread-fast-1"),
       sendMessage: vi.fn(async () => undefined),
-      settleThread: vi.fn(async () => undefined),
       archiveThread: vi.fn(async () => undefined),
       unarchiveThread: vi.fn(async () => undefined),
-      readThread: vi.fn(async () => ({
-        messages: [],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus: "completed" as T3ThreadStatus,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
       readThreadLatest: vi.fn(async () => {
         pollCount += 1;
         return {
-          messages: [
-            {
-              id: "asst-1",
-              role: "assistant" as const,
-              author: "assistant",
-              text: "Готово, всё сделано быстро.",
-              createdAt: new Date().toISOString(),
-              attachments: [],
-              toolName: null,
-              status: "completed",
-            },
-          ],
+          messages: [makeMessage("asst-1", "Готово, всё сделано быстро.")],
           threadStatus: (pollCount < 3 ? "running" : "completed") as T3ThreadStatus,
         };
       }),
@@ -851,23 +668,7 @@ describe("Discord voice resilience", () => {
       transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => transcripts.shift()!),
       hosts: {
-        getHostSummaries: () => [
-          {
-            id: "host-fast",
-            name: "Fast Host",
-            ownerName: "Artem",
-            mode: "direct",
-            connected: true,
-            enabled: true,
-            speechAvailable: true,
-            localSpeechReady: true,
-            ttsAvailable: true,
-            projects: [],
-            providers: [],
-            threadsCount: 0,
-            lastError: null,
-          },
-        ],
+        getHostSummaries: () => [summaryOf("Artem", { id: "host-fast", name: "Fast Host" })],
         getAdapter: () => fakeAdapter,
       },
       listenTimeoutMs: 60,
@@ -886,24 +687,12 @@ describe("Discord voice resilience", () => {
     });
 
     session.setAudioBuffering("u1", "Artem", true);
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
 
     await new Promise((r) => setTimeout(r, 120));
     expect(fakeAdapter.launchThread).not.toHaveBeenCalled();
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 220,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 220);
     session.setAudioBuffering("u1", "Artem", false);
 
     await vi.waitFor(() => {
@@ -932,26 +721,7 @@ describe("Discord voice resilience", () => {
       sendMessage: vi.fn(async () => undefined),
       archiveThread: vi.fn(async () => undefined),
       unarchiveThread: vi.fn(async () => undefined),
-      readThread: vi.fn(async () => ({
-        messages: [
-          {
-            id: "a1",
-            role: "assistant" as const,
-            author: "assistant",
-            text: "Принято.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          },
-        ],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus: "completed" as T3ThreadStatus,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [makeMessage("a1", "Принято.")], threadStatus: "completed" })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
         bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
@@ -963,23 +733,7 @@ describe("Discord voice resilience", () => {
       transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => sttTexts[sttIdx++] ?? ""),
       hosts: {
-        getHostSummaries: () => [
-          {
-            id: "host-buf",
-            name: "Buf Host",
-            ownerName: "Artem",
-            mode: "direct",
-            connected: true,
-            enabled: true,
-            speechAvailable: true,
-            localSpeechReady: true,
-            ttsAvailable: true,
-            projects: [],
-            providers: [],
-            threadsCount: 0,
-            lastError: null,
-          },
-        ],
+        getHostSummaries: () => [summaryOf("Artem", { id: "host-buf", name: "Buf Host" })],
         getAdapter: () => fakeAdapter,
       },
       listenTimeoutMs: 50,
@@ -996,25 +750,13 @@ describe("Discord voice resilience", () => {
     });
 
     session.setAudioBuffering("u1", "Artem", true);
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
     session.setSpeakerActive("u1", "Artem", false);
 
     await new Promise((r) => setTimeout(r, 120));
     expect(fakeAdapter.launchThread).not.toHaveBeenCalled();
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 220,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 220);
     session.setAudioBuffering("u1", "Artem", false);
 
     await vi.waitFor(() => {
@@ -1043,16 +785,7 @@ describe("Discord voice resilience", () => {
         setTimeout(() => {
           activeParallelTurns -= 1;
           msgSeq += 1;
-          messages.push({
-            id: `a-${id}-${msgSeq}`,
-            role: "assistant" as const,
-            author: "assistant",
-            text: `${replyText} ${msgSeq}`,
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage(`a-${id}-${msgSeq}`, `${replyText} ${msgSeq}`));
           status = "completed";
         }, delayMs);
       };
@@ -1071,15 +804,7 @@ describe("Discord voice resilience", () => {
           }),
           archiveThread: vi.fn(async () => undefined),
           unarchiveThread: vi.fn(async () => undefined),
-          readThread: vi.fn(async () => ({
-            messages: [...messages],
-            subagents: [],
-            activity: [],
-            devices: [],
-            standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-            threadStatus: status,
-            threadConfig: null, pendingRequestCount: 0,
-          })),
+          readThread: vi.fn(async () => ({ messages: [...messages], threadStatus: status })),
           synthesizeSpeech: vi.fn(async () => ({
             mimeType: "audio/mpeg",
             bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
@@ -1091,37 +816,9 @@ describe("Discord voice resilience", () => {
     const aliceHost = makeHostAdapter("host-alice", "Alice", "Ок, Алиса.", 50);
     const bobHost = makeHostAdapter("host-bob", "Bob", "Ок, Боб.", 50);
 
-    const summaries: T3HostSummary[] = [
-      {
-        id: "host-alice",
-        name: "Alice Sele",
-        ownerName: "Alice",
-        mode: "direct",
-        connected: true,
-        enabled: true,
-        speechAvailable: true,
-        localSpeechReady: true,
-        ttsAvailable: true,
-        projects: [],
-        providers: [],
-        threadsCount: 1,
-        lastError: null,
-      },
-      {
-        id: "host-bob",
-        name: "Bob Sele",
-        ownerName: "Bob",
-        mode: "direct",
-        connected: true,
-        enabled: true,
-        speechAvailable: true,
-        localSpeechReady: true,
-        ttsAvailable: true,
-        projects: [],
-        providers: [],
-        threadsCount: 1,
-        lastError: null,
-      },
+    const summaries = [
+      summaryOf("Alice", { id: "host-alice", name: "Alice Sele" }),
+      summaryOf("Bob", { id: "host-bob", name: "Bob Sele" }),
     ];
 
     const session = new VakhterSession({
@@ -1158,25 +855,13 @@ describe("Discord voice resilience", () => {
     });
 
     const taggedPcm = (tag: number) => {
-      const pcm = makeLoudPcm16(400);
+      const pcm = loudPcm16(400);
       pcm[0] = tag;
       return pcm;
     };
 
-    session.enqueueUtterance({
-      speakerId: "u-alice",
-      speakerName: "Alice",
-      pcm16: taggedPcm(1),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
-    session.enqueueUtterance({
-      speakerId: "u-bob",
-      speakerName: "Bob",
-      pcm16: taggedPcm(2),
-      startedAt: 105,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u-alice", "Alice", 100, taggedPcm(1));
+    hear(session, "u-bob", "Bob", 105, taggedPcm(2));
 
     await vi.waitFor(() => {
       expect(aliceHost.adapter.launchThread).toHaveBeenCalledTimes(1);
@@ -1194,13 +879,7 @@ describe("Discord voice resilience", () => {
       expect(session.getStatus().phase).toBe("idle");
     });
 
-    session.enqueueUtterance({
-      speakerId: "u-charlie",
-      speakerName: "Charlie",
-      pcm16: taggedPcm(3),
-      startedAt: 300,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u-charlie", "Charlie", 300, taggedPcm(3));
 
     await vi.waitFor(() => {
       expect(aliceHost.adapter.sendMessage).toHaveBeenCalledTimes(1);
@@ -1232,16 +911,7 @@ describe("Discord voice resilience", () => {
       mode: "direct",
       launchThread: vi.fn(async () => {
         void replyGate.then(() => {
-          messages.push({
-            id: "a-k",
-            role: "assistant",
-            author: "assistant",
-            text: "Готово.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a-k", "Готово."));
           done = true;
         });
         return "thr-k";
@@ -1249,15 +919,7 @@ describe("Discord voice resilience", () => {
       sendMessage: vi.fn(async () => undefined),
       archiveThread: vi.fn(async () => undefined),
       unarchiveThread: vi.fn(async () => undefined),
-      readThread: vi.fn(async () => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus: (done ? "completed" : "running") as T3ThreadStatus,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus: done ? "completed" : "running" })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
         bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
@@ -1269,23 +931,7 @@ describe("Discord voice resilience", () => {
       transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "вахтер проверь статус приём"),
       hosts: {
-        getHostSummaries: () => [
-          {
-            id: "host-k",
-            name: "Krico Sele",
-            ownerName: "Krico",
-            mode: "direct",
-            connected: true,
-            enabled: true,
-            speechAvailable: true,
-            localSpeechReady: true,
-            ttsAvailable: true,
-            projects: [],
-            providers: [],
-            threadsCount: 1,
-            lastError: null,
-          },
-        ],
+        getHostSummaries: () => [summaryOf("Krico", { id: "host-k", name: "Krico Sele" })],
         getAdapter: () => adapter,
       },
       listenTimeoutMs: 5_000,
@@ -1303,13 +949,7 @@ describe("Discord voice resilience", () => {
       },
     });
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Krico",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Krico", 100);
 
     await vi.waitFor(() => {
       expect(session.getStatus().phase).toBe("thinking");
@@ -1338,16 +978,7 @@ describe("Discord voice resilience", () => {
       launchThread: vi.fn(async () => {
         status = "running";
         setTimeout(() => {
-          messages.push({
-            id: "a-polite",
-            role: "assistant",
-            author: "assistant",
-            text: "Всё готово.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a-polite", "Всё готово."));
           status = "completed";
         }, 15);
         return "thr-polite";
@@ -1355,15 +986,7 @@ describe("Discord voice resilience", () => {
       sendMessage: vi.fn(async () => undefined),
       archiveThread: vi.fn(async () => undefined),
       unarchiveThread: vi.fn(async () => undefined),
-      readThread: vi.fn(async () => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus: status,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus: status })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
         bytes: new Uint8Array([0x49, 0x44, 0x33, 0x05]),
@@ -1375,23 +998,7 @@ describe("Discord voice resilience", () => {
       transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "офис проверь статус приём"),
       hosts: {
-        getHostSummaries: () => [
-          {
-            id: "host-polite",
-            name: "Polite Sele",
-            ownerName: "Artem",
-            mode: "direct",
-            connected: true,
-            enabled: true,
-            speechAvailable: true,
-            localSpeechReady: true,
-            ttsAvailable: true,
-            projects: [],
-            providers: [],
-            threadsCount: 1,
-            lastError: null,
-          },
-        ],
+        getHostSummaries: () => [summaryOf("Artem", { id: "host-polite", name: "Polite Sele" })],
         getAdapter: () => adapter,
       },
       pollIntervalMs: 10,
@@ -1410,13 +1017,7 @@ describe("Discord voice resilience", () => {
     });
 
     session.setSpeakerActive("u2", "Bob", true);
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
 
     await new Promise((r) => setTimeout(r, 150));
     expect(played.length).toBe(0);
@@ -1441,16 +1042,7 @@ describe("Discord voice resilience", () => {
       status = "running";
       setTimeout(() => {
         seq += 1;
-        messages.push({
-          id: `a-shut-${seq}`,
-          role: "assistant",
-          author: "assistant",
-          text: `Длинный ответ номер ${seq}.`,
-          createdAt: new Date().toISOString(),
-          attachments: [],
-          toolName: null,
-          status: "completed",
-        });
+        messages.push(makeMessage(`a-shut-${seq}`, `Длинный ответ номер ${seq}.`));
         status = "completed";
       }, 15);
     };
@@ -1469,15 +1061,7 @@ describe("Discord voice resilience", () => {
       }),
       archiveThread: vi.fn(async () => undefined),
       unarchiveThread: vi.fn(async () => undefined),
-      readThread: vi.fn(async () => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus: status,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus: status })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
         bytes: new Uint8Array([0x49, 0x44, 0x33, 0x07]),
@@ -1489,23 +1073,7 @@ describe("Discord voice resilience", () => {
       transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => sttReply),
       hosts: {
-        getHostSummaries: () => [
-          {
-            id: "host-shut",
-            name: "Shut Sele",
-            ownerName: "Artem",
-            mode: "direct",
-            connected: true,
-            enabled: true,
-            speechAvailable: true,
-            localSpeechReady: true,
-            ttsAvailable: true,
-            projects: [],
-            providers: [],
-            threadsCount: 1,
-            lastError: null,
-          },
-        ],
+        getHostSummaries: () => [summaryOf("Artem", { id: "host-shut", name: "Shut Sele" })],
         getAdapter: () => adapter,
       },
       pollIntervalMs: 10,
@@ -1530,20 +1098,14 @@ describe("Discord voice resilience", () => {
       },
     });
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
     await vi.waitFor(() => {
       expect(session.isSpeaking()).toBe(true);
     });
 
     const beforeProbe = playbackStopped;
     sttReply = "офис подожди минутку";
-    const probed = await session.probeEarlyBargeIn("u2", "Bob", makeLoudPcm16(400));
+    const probed = await session.probeEarlyBargeIn("u2", "Bob", loudPcm16(400));
     expect(probed).toBe(true);
     expect(playbackStopped).toBe(beforeProbe + 1);
     await vi.waitFor(() => {
@@ -1551,13 +1113,7 @@ describe("Discord voice resilience", () => {
     });
 
     sttReply = "офис скажи еще раз приём";
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 200,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 200);
     await vi.waitFor(() => {
       expect(session.isSpeaking()).toBe(true);
     });
@@ -1617,16 +1173,7 @@ describe("Discord voice resilience", () => {
       launchThread: vi.fn(async () => {
         status = "running";
         setTimeout(() => {
-          messages.push({
-            id: "a-polly",
-            role: "assistant",
-            author: "assistant",
-            text: "Говорю голосом Максима.",
-            createdAt: new Date().toISOString(),
-            attachments: [],
-            toolName: null,
-            status: "completed",
-          });
+          messages.push(makeMessage("a-polly", "Говорю голосом Максима."));
           status = "completed";
         }, 15);
         return "thr-polly";
@@ -1634,15 +1181,7 @@ describe("Discord voice resilience", () => {
       sendMessage: vi.fn(async () => undefined),
       archiveThread: vi.fn(async () => undefined),
       unarchiveThread: vi.fn(async () => undefined),
-      readThread: vi.fn(async () => ({
-        messages: [...messages],
-        subagents: [],
-        activity: [],
-        devices: [],
-        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-        threadStatus: status,
-        threadConfig: null, pendingRequestCount: 0,
-      })),
+      readThread: vi.fn(async () => ({ messages: [...messages], threadStatus: status })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
         bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
@@ -1655,23 +1194,7 @@ describe("Discord voice resilience", () => {
       transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "офис проверь голос приём"),
       hosts: {
-        getHostSummaries: () => [
-          {
-            id: "host-polly",
-            name: "Polly Sele",
-            ownerName: "Artem",
-            mode: "direct",
-            connected: true,
-            enabled: true,
-            speechAvailable: true,
-            localSpeechReady: true,
-            ttsAvailable: true,
-            projects: [],
-            providers: [],
-            threadsCount: 1,
-            lastError: null,
-          },
-        ],
+        getHostSummaries: () => [summaryOf("Artem", { id: "host-polly", name: "Polly Sele" })],
         getAdapter: () => adapter,
       },
       pollyTts: {
@@ -1699,13 +1222,7 @@ describe("Discord voice resilience", () => {
       },
     });
 
-    session.enqueueUtterance({
-      speakerId: "u1",
-      speakerName: "Artem",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 100,
-      speechEndedAt: Date.now(),
-    });
+    hear(session, "u1", "Artem", 100);
 
     await vi.waitFor(() => {
       expect(streamedChunks.length).toBeGreaterThan(0);
@@ -1724,36 +1241,13 @@ describe("Discord voice resilience", () => {
     const turns: { readonly text: string; readonly speaker: string | undefined }[] = [];
     let status: T3ThreadStatus = "idle";
     let phrase = "";
-    const summary: T3HostSummary = {
-      id: "host-olga",
-      name: "Olga laptop",
-      ownerName: "Olga",
-      mode: "direct",
-      connected: true,
-      enabled: true,
-      speechAvailable: true,
-      localSpeechReady: true,
-      ttsAvailable: true,
-      projects: [],
-      providers: [],
-      threadsCount: 0,
-      lastError: null,
-    };
+    const summary = summaryOf("Olga");
     const startTurn = (text: string) => {
       turns.push({ text, speaker: session.getActiveSpeaker(summary.id)?.displayName });
       status = "running";
     };
     const finishTurn = () => {
-      messages.push({
-        id: `answer-${messages.length}`,
-        role: "assistant",
-        author: "assistant",
-        text: "Готово.",
-        createdAt: new Date().toISOString(),
-        attachments: [],
-        toolName: null,
-        status: "completed",
-      });
+      messages.push(makeMessage(`answer-${messages.length}`, "Готово."));
       status = "completed";
     };
     const adapter = {
@@ -1783,13 +1277,7 @@ describe("Discord voice resilience", () => {
     });
     const say = async (speaker: string, text: string) => {
       phrase = text;
-      session.enqueueUtterance({
-        speakerId: speaker,
-        speakerName: speaker,
-        pcm16: makeLoudPcm16(400),
-        startedAt: Date.now(),
-        speechEndedAt: Date.now(),
-      });
+      hear(session, speaker, speaker, Date.now());
       await vi.waitFor(() => expect(session.getStatus().lastCommand).toBe(text.split(" ").slice(1, -1).join(" ")));
     };
 

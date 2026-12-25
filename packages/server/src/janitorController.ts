@@ -160,13 +160,9 @@ function findNextGraffitiInRect(
 }
 
 function computeFurnitureSignature(furniture: readonly PlacedFurniture[]): string {
-  if (furniture.length === 0) return "";
-  let sig = `${furniture.length}`;
-  for (let i = 0; i < furniture.length; i += 1) {
-    const f = furniture[i]!;
-    sig += `|${f.id}:${Math.round(f.x)}:${Math.round(f.y)}:${Math.round(f.rotation * 100)}`;
-  }
-  return sig;
+  return furniture
+    .map((f) => `${f.id}:${Math.round(f.x)}:${Math.round(f.y)}:${Math.round(f.rotation * 100)}`)
+    .join("|");
 }
 
 function sortAreasByNearestNeighbor(areas: PatrolArea[], start: Point2D): PatrolArea[] {
@@ -408,21 +404,11 @@ export class JanitorController {
   }
 
   #replanIfPathBlocked(grid: OfficeNavGrid): void {
-    if (this.#waypoints.length === 0) return;
-    let prev: Point2D = { x: this.#state.x, y: this.#state.y };
-    let blocked = false;
-    for (let i = 0; i < this.#waypoints.length; i += 1) {
-      const wp = this.#waypoints[i]!;
-      if (!hasClearLineOfSight(grid, prev.x, prev.y, wp.x, wp.y)) {
-        blocked = true;
-        break;
-      }
-      prev = wp;
-    }
-    if (blocked) {
-      const finalGoal = this.#waypoints[this.#waypoints.length - 1]!;
-      this.#waypoints = findOfficePath(grid, { x: this.#state.x, y: this.#state.y }, finalGoal);
-    }
+    const isBlocked = this.#waypoints.some(({ x, y }, i) => {
+      const from = this.#waypoints[i - 1] ?? this.#state;
+      return !hasClearLineOfSight(grid, from.x, from.y, x, y);
+    });
+    if (isBlocked) this.#routeTo(grid, this.#waypoints.at(-1)!);
   }
 
   #routeToMop(grid: OfficeNavGrid, jr: JanitorRoom): void {
@@ -472,16 +458,7 @@ export class JanitorController {
       const { rest, beside } = planJanitorBed(jr);
       const roomGraffiti = findNextGraffitiInRect(strokes, jr.rect, rest);
       this.#phaseTimerMs = Math.max(0, this.#phaseTimerMs - dtMs);
-      this.#state = {
-        ...this.#state,
-        ...rest,
-        angle: Math.PI / 2,
-        holdingMop: false,
-        scrubTargetX: null,
-        scrubTargetY: null,
-        sleepRemainingMs: Math.round(this.#phaseTimerMs),
-        targetRoomTitle: null,
-      };
+      this.#state = { ...this.#state, sleepRemainingMs: Math.round(this.#phaseTimerMs) };
       if (roomGraffiti || this.#phaseTimerMs <= 0) {
         this.#state = {
           ...this.#state,
@@ -550,14 +527,7 @@ export class JanitorController {
       if (this.#pendingScrubTarget) {
         const target = this.#pendingScrubTarget;
         this.#pendingScrubTarget = null;
-        this.#scrubCooldownMs = 140;
-        this.#state = {
-          ...this.#state,
-          phase: "scrubbing",
-          angle: Math.atan2(target.x - this.#state.x, target.y - this.#state.y),
-          scrubTargetX: target.x,
-          scrubTargetY: target.y,
-        };
+        this.#startScrubbing(target);
         this.#emitIfChanged(true);
         return;
       }
@@ -567,10 +537,7 @@ export class JanitorController {
         this.#emitIfChanged(true);
         return;
       }
-      const targetGraffiti = findNextGraffitiInRect(strokes, area.rect, {
-        x: this.#state.x,
-        y: this.#state.y,
-      });
+      const targetGraffiti = findNextGraffitiInRect(strokes, area.rect, this.#state);
       if (targetGraffiti) {
         this.#enterScrubTarget(navGrid, targetGraffiti);
         this.#emitIfChanged(true);
@@ -627,34 +594,13 @@ export class JanitorController {
 
     if (this.#state.phase === "returning_mop") {
       const pos = { x: this.#state.x, y: this.#state.y };
-      const currentArea = findCurrentArea(pos, layout);
-      const localGraffiti = currentArea
-        ? findNextGraffitiInRect(strokes, currentArea.rect, pos)
-        : null;
-      const ownRoomGraffiti = !localGraffiti
-        ? findNextGraffitiInRect(strokes, jr.rect, pos)
-        : null;
-
-      if (localGraffiti && currentArea) {
-        this.#activeArea = currentArea;
-        this.#state = {
-          ...this.#state,
-          phase: "patrolling",
-          targetRoomTitle: currentArea.title,
-        };
-        this.#enterScrubTarget(navGrid, localGraffiti);
-        this.#emitIfChanged(true);
-        return;
-      }
-      if (ownRoomGraffiti) {
-        const jrArea = listAllAreas(layout).find((a) => a.id === jr.id) ?? null;
-        this.#activeArea = jrArea;
-        this.#state = {
-          ...this.#state,
-          phase: "patrolling",
-          targetRoomTitle: jr.label,
-        };
-        this.#enterScrubTarget(navGrid, ownRoomGraffiti);
+      const ownRoom = listAllAreas(layout).find((a) => a.id === jr.id) ?? null;
+      for (const area of [findCurrentArea(pos, layout), ownRoom]) {
+        const graffiti = area && findNextGraffitiInRect(strokes, area.rect, pos);
+        if (!graffiti) continue;
+        this.#activeArea = area;
+        this.#state = { ...this.#state, targetRoomTitle: area.title };
+        this.#enterScrubTarget(navGrid, graffiti);
         this.#emitIfChanged(true);
         return;
       }
@@ -846,6 +792,17 @@ export class JanitorController {
     return null;
   }
 
+  #startScrubbing(target: Point2D): void {
+    this.#scrubCooldownMs = 140;
+    this.#state = {
+      ...this.#state,
+      phase: "scrubbing",
+      angle: Math.atan2(target.x - this.#state.x, target.y - this.#state.y),
+      scrubTargetX: target.x,
+      scrubTargetY: target.y,
+    };
+  }
+
   #enterScrubTarget(navGrid: OfficeNavGrid, graffitiPt: Point2D): void {
     const dx = this.#state.x - graffitiPt.x;
     const dy = this.#state.y - graffitiPt.y;
@@ -854,14 +811,7 @@ export class JanitorController {
     if (dist <= standDist + 4) {
       this.#waypoints = [];
       this.#pendingScrubTarget = null;
-      this.#scrubCooldownMs = 140;
-      this.#state = {
-        ...this.#state,
-        phase: "scrubbing",
-        angle: Math.atan2(graffitiPt.x - this.#state.x, graffitiPt.y - this.#state.y),
-        scrubTargetX: graffitiPt.x,
-        scrubTargetY: graffitiPt.y,
-      };
+      this.#startScrubbing(graffitiPt);
       return;
     }
     const rawStandX = graffitiPt.x + (dx / dist) * standDist;

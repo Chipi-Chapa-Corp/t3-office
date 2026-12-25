@@ -12,7 +12,6 @@ RUN --mount=type=cache,id=t3-office-pnpm-store,target=/root/.local/share/pnpm/st
 
 FROM deps AS protocol-builder
 COPY packages/protocol ./packages/protocol
-RUN pnpm --filter @t3-office/protocol build
 
 FROM protocol-builder AS web-builder
 COPY packages/web ./packages/web
@@ -22,7 +21,7 @@ FROM protocol-builder AS server-builder
 COPY packages/connector ./packages/connector
 COPY packages/t3-bridge ./packages/t3-bridge
 COPY packages/server ./packages/server
-RUN pnpm --filter @t3-office/connector build && pnpm --filter @t3-office/t3-bridge build && pnpm --filter @t3-office/server build
+RUN pnpm --filter @t3-office/server build
 
 FROM docker.io/library/node:22-slim AS speech-builder
 ARG GIGA_EDGE_SDK=2b6ffad3c4f07be7a1447f267c1e12009698c6eb
@@ -71,9 +70,7 @@ COPY --from=deps /app/packages/server/package.json ./packages/server/package.jso
 COPY --from=deps /app/packages/server/node_modules ./packages/server/node_modules
 RUN mkdir -p /data
 COPY --from=protocol-builder /app/packages/protocol/src ./packages/protocol/src
-COPY --from=protocol-builder /app/packages/protocol/dist ./packages/protocol/dist
 COPY --from=server-builder /app/packages/t3-bridge/src ./packages/t3-bridge/src
-COPY --from=server-builder /app/packages/t3-bridge/dist ./packages/t3-bridge/dist
 COPY --from=server-builder /app/packages/server/dist ./packages/server/dist
 COPY --from=web-builder /app/packages/web/dist ./packages/web/dist
 EXPOSE 4100

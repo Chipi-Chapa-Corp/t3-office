@@ -34,6 +34,24 @@ function signHmac(payloadB64: string, secret: string): string {
   return crypto.createHmac("sha256", secret).update(payloadB64).digest("base64url");
 }
 
+function sealToken(content: object, secret: string): string {
+  const payload = Buffer.from(JSON.stringify(content), "utf8").toString("base64url");
+  return `${payload}.${signHmac(payload, secret)}`;
+}
+
+function openToken(token: string | null | undefined, secret: string): unknown {
+  if (!token || !secret) return null;
+  const dot = token.indexOf(".");
+  if (dot <= 0 || dot === token.length - 1) return null;
+  const payload = token.slice(0, dot);
+  if (!timingSafeEqualString(token.slice(dot + 1), signHmac(payload, secret))) return null;
+  try {
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
 export function signDiscordSession(
   input: Omit<VerifiedDiscordSession, "exp">,
   secret: string,
@@ -45,73 +63,48 @@ export function signDiscordSession(
     voiceSource: input.voiceSource,
     exp: Date.now() + ttlMs,
   };
-  const payload = Buffer.from(JSON.stringify(session), "utf8").toString("base64url");
-  const sig = signHmac(payload, secret);
-  return `${payload}.${sig}`;
+  return sealToken(session, secret);
 }
 
 export function verifyDiscordSessionToken(
   token: string | null | undefined,
   secret: string,
 ): VerifiedDiscordSession | null {
-  if (!token || !secret) return null;
-  const dot = token.indexOf(".");
-  if (dot <= 0 || dot === token.length - 1) return null;
-  const payload = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  const expected = signHmac(payload, secret);
-  if (!timingSafeEqualString(sig, expected)) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<VerifiedDiscordSession>;
-    if (
-      typeof parsed.userId !== "string" ||
-      parsed.userId.length === 0 ||
-      typeof parsed.displayName !== "string" ||
-      parsed.displayName.length === 0 ||
-      (parsed.voiceSource !== "discord" && parsed.voiceSource !== "browser") ||
-      typeof parsed.exp !== "number" ||
-      !Number.isFinite(parsed.exp) ||
-      Date.now() > parsed.exp
-    ) {
-      return null;
-    }
-    return {
-      userId: parsed.userId,
-      displayName: parsed.displayName,
-      voiceSource: parsed.voiceSource,
-      exp: parsed.exp,
-    };
-  } catch {
+  const parsed = openToken(token, secret) as Partial<VerifiedDiscordSession> | null;
+  if (
+    !parsed ||
+    typeof parsed.userId !== "string" ||
+    parsed.userId.length === 0 ||
+    typeof parsed.displayName !== "string" ||
+    parsed.displayName.length === 0 ||
+    (parsed.voiceSource !== "discord" && parsed.voiceSource !== "browser") ||
+    typeof parsed.exp !== "number" ||
+    !Number.isFinite(parsed.exp) ||
+    Date.now() > parsed.exp
+  ) {
     return null;
   }
+  return {
+    userId: parsed.userId,
+    displayName: parsed.displayName,
+    voiceSource: parsed.voiceSource,
+    exp: parsed.exp,
+  };
 }
 
 export function createOAuthState(secret: string): string {
-  const payload = Buffer.from(
-    JSON.stringify({
+  return sealToken(
+    {
       nonce: crypto.randomBytes(12).toString("base64url"),
       exp: Date.now() + OAUTH_STATE_TTL_MS,
-    }),
-    "utf8",
-  ).toString("base64url");
-  return `${payload}.${signHmac(payload, secret)}`;
+    },
+    secret,
+  );
 }
 
 export function verifyOAuthState(state: string | null | undefined, secret: string): boolean {
-  if (!state || !secret) return false;
-  const dot = state.indexOf(".");
-  if (dot <= 0 || dot === state.length - 1) return false;
-  const payload = state.slice(0, dot);
-  const sig = state.slice(dot + 1);
-  if (!timingSafeEqualString(sig, signHmac(payload, secret))) return false;
-  try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
-      exp?: unknown;
-    };
-    return typeof parsed.exp === "number" && Date.now() <= parsed.exp;
-  } catch {
-    return false;
-  }
+  const parsed = openToken(state, secret) as { exp?: unknown } | null;
+  return typeof parsed?.exp === "number" && Date.now() <= parsed.exp;
 }
 
 export function parseCookieValue(req: http.IncomingMessage, name: string): string | null {
@@ -183,6 +176,13 @@ export interface DiscordUserVerificationError {
   readonly message: string;
 }
 
+function readGuildIds(answer: unknown): string[] {
+  if (!Array.isArray(answer)) return [];
+  return answer
+    .map((guild: { readonly id?: unknown } | null) => guild?.id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
 export class DiscordGuildAccessGuard {
   readonly #botToken: string;
   readonly #fallbackGuildId: string | null;
@@ -222,18 +222,7 @@ export class DiscordGuildAccessGuard {
           redirect: "error",
         });
         if (res.ok) {
-          const list = (await res.json()) as unknown;
-          const ids = new Set<string>();
-          if (Array.isArray(list)) {
-            for (const entry of list) {
-              if (typeof entry === "object" && entry !== null) {
-                const id = (entry as { id?: unknown }).id;
-                if (typeof id === "string" && id.length > 0) {
-                  ids.add(id);
-                }
-              }
-            }
-          }
+          const ids = new Set(readGuildIds(await res.json()));
           if (ids.size > 0) {
             this.#botGuildsCache = { ids, expiresAt: now + GUILD_LIST_CACHE_TTL_MS };
             return ids;
@@ -291,7 +280,7 @@ export class DiscordGuildAccessGuard {
         global_name?: unknown;
         username?: unknown;
       };
-      const guilds = (await guildsRes.json()) as unknown;
+      const guildIds = readGuildIds(await guildsRes.json());
 
       if (typeof user.id !== "string" || user.id.length === 0) {
         return {
@@ -302,20 +291,7 @@ export class DiscordGuildAccessGuard {
         };
       }
 
-      let inAllowedGuild = false;
-      if (Array.isArray(guilds)) {
-        for (const entry of guilds) {
-          if (typeof entry === "object" && entry !== null) {
-            const gid = (entry as { id?: unknown }).id;
-            if (typeof gid === "string" && allowedGuilds.has(gid)) {
-              inAllowedGuild = true;
-              break;
-            }
-          }
-        }
-      }
-
-      if (!inAllowedGuild) {
+      if (!guildIds.some((id) => allowedGuilds.has(id))) {
         this.#memberCache.set(user.id, {
           allowed: false,
           expiresAt: Date.now() + 30_000,

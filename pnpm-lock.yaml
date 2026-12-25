@@ -244,9 +244,6 @@ importers:
       '@discordjs/voice':
         specifier: ^0.19.2
         version: 0.19.2(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(opusscript@0.1.1(patch_hash=a6db2986e12bd7bc4c9bcc1bfa36fc839811d014ab9baed2144bb07d59b4b310))
-      '@snazzah/davey':
-        specifier: ^0.2.1
-        version: 0.2.1
       '@t3-office/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -1464,20 +1461,8 @@ packages:
     cpu: [arm]
     os: [android]
 
-  '@snazzah/davey-android-arm-eabi@0.2.1':
-    resolution: {integrity: sha512-LLzP595NbEEBgRgUGkKD5OtTyr09z/TehfA8w/4nCfHir+1kvMLm//fSgczniOaJC/U9QPPwsVPxEXZy3EYtxA==}
-    engines: {node: '>= 10'}
-    cpu: [arm]
-    os: [android]
-
   '@snazzah/davey-android-arm64@0.1.12':
     resolution: {integrity: sha512-0Bwd03/JsTFhlPhF4q/LW0RxSzntFpQdhz+TBdFljYSg8IEyA38saPJeTNjpIgDfhAumPzvhCdfS6O5qT8yXDw==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [android]
-
-  '@snazzah/davey-android-arm64@0.2.1':
-    resolution: {integrity: sha512-T7cj1ylba+P3DlvSG6TownRWCR/sk08T/uSI3wshf0Clbv7usNFPbKxpWvOi16tudtvjtw9baQ5Ccjbl7V+qWA==}
     engines: {node: '>= 10'}
     cpu: [arm64]
     os: [android]
@@ -1488,20 +1473,8 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
-  '@snazzah/davey-darwin-arm64@0.2.1':
-    resolution: {integrity: sha512-8zqAcJ035RxbI3Q1ET60boOoQldCZv4HEZN4gWquHqRhPhENrB9dUnt1ouxgxA5Ip7GWhHVbRR1+kgaLBON7Kg==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [darwin]
-
   '@snazzah/davey-darwin-x64@0.1.12':
     resolution: {integrity: sha512-vXXc/eW/e3TQeb7VsdtrPqs3/22j0aSqiP1ZXmZtDjQRBwgSxwItWYa6sh5MELP2EHB2igNlGzB6Hc0XlbGi4g==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@snazzah/davey-darwin-x64@0.2.1':
-    resolution: {integrity: sha512-jfEqKelGGK7Ee7wJVHMF5J1gidbrCvw8ZfJfYu9jfXQzKGbkIpj9izh2qjb5RljTMF5XJ1pa6XJTZ6AJbFeh2Q==}
     engines: {node: '>= 10'}
     cpu: [x64]
     os: [darwin]
@@ -1512,33 +1485,14 @@ packages:
     cpu: [x64]
     os: [freebsd]
 
-  '@snazzah/davey-freebsd-x64@0.2.1':
-    resolution: {integrity: sha512-gMufdm10LYutHNyQOTPifvjFI1jlko3qyFl1dGJ/DIPKqaD+8TRnAWbd+rLETw56LxwSvMG+5uqKChphx0Rcsg==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [freebsd]
-
   '@snazzah/davey-linux-arm-gnueabihf@0.1.12':
     resolution: {integrity: sha512-97Fujh82r2Ll7dPZeNuoZ3yKfsqycf3c93OWXOo/ThNL/18Onl2Ht4SIvpX6VHhfeS9bDpHJ1lHCaz1b/i5ocw==}
     engines: {node: '>= 10'}
     cpu: [arm]
     os: [linux]
 
-  '@snazzah/davey-linux-arm-gnueabihf@0.2.1':
-    resolution: {integrity: sha512-ZaUojFi9DWmRiy5ppd8lUI3+dA49Rale4odhMr6Eie5NBQGJwReJK+w1wz3DyNxlF6PUDzUknl/9y19O0FjApg==}
-    engines: {node: '>= 10'}
-    cpu: [arm]
-    os: [linux]
-
   '@snazzah/davey-linux-arm64-gnu@0.1.12':
     resolution: {integrity: sha512-FWyAOv52cHKDM4BOsmImKKogHFvqNFoXmZcicNJbX3XpVl8Mas88ZoXQ+IA5V+qc9pNtAl1MbWwEZ9JrqAQtbg==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@snazzah/davey-linux-arm64-gnu@0.2.1':
-    resolution: {integrity: sha512-0ofq5+00P0PeH207vWmTr9XKdI+Gqfshf/dLCQgZ+7saMZHrHHS9Cz2XZDmvcd/SmB8x7aFWU/06twJwjm63Tg==}
     engines: {node: '>= 10'}
     cpu: [arm64]
     os: [linux]
@@ -1551,22 +1505,8 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@snazzah/davey-linux-arm64-musl@0.2.1':
-    resolution: {integrity: sha512-Ttbs8/BHD+h9Goi4CkFf1kiuIfoMGL108uvfxsdAVzoZRhDD7q6KCJ9JFXpJcYlcKzhVhNAeJbWQn6vs2tZ54A==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
   '@snazzah/davey-linux-x64-gnu@0.1.12':
     resolution: {integrity: sha512-w86fZvhJn0ErOoAQHt2UbQ95V/cgwvfvQ4GlTPQLCzt58nn+rLlXLgPn90qYlSQrZxFW38rKXwqVOMbm9p+pwQ==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@snazzah/davey-linux-x64-gnu@0.2.1':
-    resolution: {integrity: sha512-fjNQtvxhLiBjEmrvfs0ybkxts8/HQSVZ5HN0ArukfRX4oR7ULGF6kXuBxbEmprYiqDRIBd4ZR4KFA1kZJdi9Hw==}
     engines: {node: '>= 10'}
     cpu: [x64]
     os: [linux]
@@ -1579,31 +1519,13 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@snazzah/davey-linux-x64-musl@0.2.1':
-    resolution: {integrity: sha512-xXgRGQDNECA7clxwYu1THUpW3CHusJ2F4o/ebbb+fYPAZfR0/fmaMTgRfHXunAfp4ZEl+u6c+0SbTLKY6nCEYQ==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
   '@snazzah/davey-wasm32-wasi@0.1.12':
     resolution: {integrity: sha512-MPKFuqYVkDFXheR7qmtEY4FWxQ/ADfgsCojQWHi13sibUqCTR9q2F1LqNn2i9IVh3sh1sxeg87fdFMCH63pl7g==}
     engines: {node: '>=14.0.0'}
     cpu: [wasm32]
 
-  '@snazzah/davey-wasm32-wasi@0.2.1':
-    resolution: {integrity: sha512-dhgJ6c8gmWEFKsYt+fRefleeYn291VtYkQ2a2sjxgaS4PR6+8+oJbaWnOqwTqo6ebBo7ukzC8hObLA1UBzFgyQ==}
-    engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
-    cpu: [wasm32]
-
   '@snazzah/davey-win32-arm64-msvc@0.1.12':
     resolution: {integrity: sha512-Uf4OYHyfbXpzyaOqIV8/h6kv166Qni5+Bxmc1E/ov4uhhKO8qXbOky8zbVOzu0U4cv5ll3s4IQ8jDAJkx/K75Q==}
-    engines: {node: '>= 10'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@snazzah/davey-win32-arm64-msvc@0.2.1':
-    resolution: {integrity: sha512-/5BOK2gmrRUzOSGe0e084+90IxRhrk2OAARRZXDWa4iAe9IsPFBUFd0YMgx/ZTrcqMnq8VpGV1AMuTAEaqaE8A==}
     engines: {node: '>= 10'}
     cpu: [arm64]
     os: [win32]
@@ -1614,30 +1536,14 @@ packages:
     cpu: [ia32]
     os: [win32]
 
-  '@snazzah/davey-win32-ia32-msvc@0.2.1':
-    resolution: {integrity: sha512-CPx3EvqCzpn4ttc8S48B46npDHHhSictsnKPyiCs1XtXLFjJQnsWSqg7JYNB5TBtuavtfwVAd52y9JuJtenLDA==}
-    engines: {node: '>= 10'}
-    cpu: [ia32]
-    os: [win32]
-
   '@snazzah/davey-win32-x64-msvc@0.1.12':
     resolution: {integrity: sha512-AgUA3itPDVkxQq7RIkgE1thCiWePwWjyfOZefBBxGIlMWpRUOSwF4vY9kNLnrScyJcFULdR+Zm8PwiwV8/RKnw==}
     engines: {node: '>= 10'}
     cpu: [x64]
     os: [win32]
 
-  '@snazzah/davey-win32-x64-msvc@0.2.1':
-    resolution: {integrity: sha512-4LdXfVc7SyzsqatfumQFV/iRGSqxUndVKBoVg1bT1BD3WNRNRJT9CwVgwpVKbuACN9P6zhpUFQGYaX/k1AZP3g==}
-    engines: {node: '>= 10'}
-    cpu: [x64]
-    os: [win32]
-
   '@snazzah/davey@0.1.12':
     resolution: {integrity: sha512-V+NlX5931RwVamZhhEfZekMdcvXDKdMAmHW1AuGaykVQsNyBOq3bpmGpoKRBDCYgFWKIufJ0Dcg3m4cYhvUy6g==}
-    engines: {node: '>= 10'}
-
-  '@snazzah/davey@0.2.1':
-    resolution: {integrity: sha512-vUQU6RrJHljccHGnAnzfAJjYFVTD3QPUCaeNKfqIzvwUDwk9NFeTAoediceYVbZKL1R8UrO6F9P1FsPbPnNhEA==}
     engines: {node: '>= 10'}
 
   '@testing-library/dom@10.4.2':
@@ -4398,61 +4304,31 @@ snapshots:
   '@snazzah/davey-android-arm-eabi@0.1.12':
     optional: true
 
-  '@snazzah/davey-android-arm-eabi@0.2.1':
-    optional: true
-
   '@snazzah/davey-android-arm64@0.1.12':
-    optional: true
-
-  '@snazzah/davey-android-arm64@0.2.1':
     optional: true
 
   '@snazzah/davey-darwin-arm64@0.1.12':
     optional: true
 
-  '@snazzah/davey-darwin-arm64@0.2.1':
-    optional: true
-
   '@snazzah/davey-darwin-x64@0.1.12':
-    optional: true
-
-  '@snazzah/davey-darwin-x64@0.2.1':
     optional: true
 
   '@snazzah/davey-freebsd-x64@0.1.12':
     optional: true
 
-  '@snazzah/davey-freebsd-x64@0.2.1':
-    optional: true
-
   '@snazzah/davey-linux-arm-gnueabihf@0.1.12':
-    optional: true
-
-  '@snazzah/davey-linux-arm-gnueabihf@0.2.1':
     optional: true
 
   '@snazzah/davey-linux-arm64-gnu@0.1.12':
     optional: true
 
-  '@snazzah/davey-linux-arm64-gnu@0.2.1':
-    optional: true
-
   '@snazzah/davey-linux-arm64-musl@0.1.12':
-    optional: true
-
-  '@snazzah/davey-linux-arm64-musl@0.2.1':
     optional: true
 
   '@snazzah/davey-linux-x64-gnu@0.1.12':
     optional: true
 
-  '@snazzah/davey-linux-x64-gnu@0.2.1':
-    optional: true
-
   '@snazzah/davey-linux-x64-musl@0.1.12':
-    optional: true
-
-  '@snazzah/davey-linux-x64-musl@0.2.1':
     optional: true
 
   '@snazzah/davey-wasm32-wasi@0.1.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
@@ -4463,29 +4339,13 @@ snapshots:
       - '@emnapi/runtime'
     optional: true
 
-  '@snazzah/davey-wasm32-wasi@0.2.1':
-    dependencies:
-      '@emnapi/core': 1.11.3
-      '@emnapi/runtime': 1.11.3
-      '@napi-rs/wasm-runtime': 1.3.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
-    optional: true
-
   '@snazzah/davey-win32-arm64-msvc@0.1.12':
-    optional: true
-
-  '@snazzah/davey-win32-arm64-msvc@0.2.1':
     optional: true
 
   '@snazzah/davey-win32-ia32-msvc@0.1.12':
     optional: true
 
-  '@snazzah/davey-win32-ia32-msvc@0.2.1':
-    optional: true
-
   '@snazzah/davey-win32-x64-msvc@0.1.12':
-    optional: true
-
-  '@snazzah/davey-win32-x64-msvc@0.2.1':
     optional: true
 
   '@snazzah/davey@0.1.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
@@ -4507,23 +4367,6 @@ snapshots:
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
-
-  '@snazzah/davey@0.2.1':
-    optionalDependencies:
-      '@snazzah/davey-android-arm-eabi': 0.2.1
-      '@snazzah/davey-android-arm64': 0.2.1
-      '@snazzah/davey-darwin-arm64': 0.2.1
-      '@snazzah/davey-darwin-x64': 0.2.1
-      '@snazzah/davey-freebsd-x64': 0.2.1
-      '@snazzah/davey-linux-arm-gnueabihf': 0.2.1
-      '@snazzah/davey-linux-arm64-gnu': 0.2.1
-      '@snazzah/davey-linux-arm64-musl': 0.2.1
-      '@snazzah/davey-linux-x64-gnu': 0.2.1
-      '@snazzah/davey-linux-x64-musl': 0.2.1
-      '@snazzah/davey-wasm32-wasi': 0.2.1
-      '@snazzah/davey-win32-arm64-msvc': 0.2.1
-      '@snazzah/davey-win32-ia32-msvc': 0.2.1
-      '@snazzah/davey-win32-x64-msvc': 0.2.1
 
   '@testing-library/dom@10.4.2':
     dependencies:

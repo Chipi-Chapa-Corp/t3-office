@@ -50,11 +50,7 @@ describe("what lies on the benches", () => {
 describe("a bench in the office", () => {
   it("shows the same work to everybody, also to those who come later", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    const join = async (name: string) => {
-      const socket = await TestSocket.connect(office.port);
-      socket.send({ type: "join", name });
-      return { socket, welcome: await socket.waitFor("welcome") };
-    };
+    const join = (name: string) => TestSocket.join(office.port, name);
     const [ann, bob] = [await join("Ann"), await join("Bob")];
     ann.socket.send({ type: "work_bench", id: WHEEL, work: "x".repeat(LONGEST_WORK + 1) });
     ann.socket.send({ type: "work_bench", id: WHEEL, work: "9abc" });
@@ -62,7 +58,6 @@ describe("a bench in the office", () => {
     expect(bench).toMatchObject({ id: WHEEL, work: "9abc", by: ann.welcome.selfId });
     const carol = await join("Carol");
     expect(carol.welcome.benches).toEqual([bench]);
-    for (const { socket } of [ann, bob, carol]) await socket.close();
     await office.close();
   });
 });
