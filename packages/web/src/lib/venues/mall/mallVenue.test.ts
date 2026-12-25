@@ -72,7 +72,7 @@ function open(): { step(clock: number): void; readonly deeds: Deed[]; readonly m
     step(clock) {
       now.clock = clock;
       deeds.length = 0;
-      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() });
     },
   };
 }

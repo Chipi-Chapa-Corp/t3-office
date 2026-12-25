@@ -83,6 +83,7 @@ const LANDS = strike([[420, 0.14, 0.07], [1300, 0.06, 0.03]], "triangle");
 const LIFT_COMES = strike([[1174.7, 0.16, 1.8], [2349, 0.05, 0.9]]);
 
 export default {
+  lender: null,
   next: IS_THERE_A_NEXT ? [NEXT] : [],
   brief: () => "",
   furnish: () => ({

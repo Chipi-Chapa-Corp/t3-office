@@ -10,6 +10,7 @@ export const FLASK = { angle: 24 * DEGREE, foot: 0.07, tall: 0.24, radius: 0.1 }
 export const KETTLE = { up: 2.02, radius: 0.26 } as const;
 export const COIL = { turns: 3, radius: 0.18, tube: 0.065, starts: 0.2, from: 2.16, to: RING.top + 0.5 } as const;
 export const WALL = { columns: 12, rows: 7, pitch: 0.2, up: 1, out: 0.1, w: 2.6 } as const;
+export const CORNICE = { across: 0.2, up: WALL.up + WALL.rows * WALL.pitch + 0.36 } as const;
 export const CHEST = { w: 1.3, d: 0.42, h: 0.86 } as const;
 export const SHELF = { w: 0.94, d: 0.3, rows: [0.42, 0.86, 1.3, 1.74], jars: 4 } as const;
 export const BENCH = { w: 1.2, up: 0.46 } as const;

@@ -1,6 +1,7 @@
 import type { Bench, Look, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Ring } from "../audio/rings.ts";
+import type { Figure } from "../elsewhere/elsewhere.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { Ware, WaresDesk } from "../things/wares.ts";
@@ -124,6 +125,7 @@ export interface LiveRoom<Moving extends string = string> {
   noteFrom(place: string, copy: string, name: string): Bench | null;
   enter(place: string, copy: string): void;
   inRoom(spot: THREE.Vector3): Vec;
+  cast(key: string, figure: Figure | null): void;
 }
 
 export interface Guest {
@@ -135,6 +137,11 @@ export interface Guest {
   readonly isYou: boolean;
 }
 
+export interface Traveller extends Guest {
+  readonly place: string;
+  readonly copy: string;
+}
+
 export interface Moment {
   readonly dt: number;
   readonly clock: number;
@@ -142,6 +149,7 @@ export interface Moment {
   readonly day: number;
   readonly guests: readonly Guest[];
   readonly passers: readonly Guest[];
+  readonly away: readonly Traveller[];
   readonly held: ReadonlySet<string>;
 }
 

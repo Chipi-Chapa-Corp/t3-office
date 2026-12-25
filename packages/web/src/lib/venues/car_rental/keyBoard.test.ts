@@ -6,7 +6,7 @@ import type { LiveRoom, Moment, Room } from "../venue.ts";
 import rental from "./venue.ts";
 
 const ROOM: Room = { halfWidth: 3.84, back: -6.84, front: -0.3, height: 2.81, deep: 0.5, doorX: -0.95, paint: 0x2f5d74, seed: 1, parts: [] };
-const MOMENT: Moment = { dt: 1 / 60, clock: 0, hour: 15.5, day: 1, guests: [], passers: [], held: new Set() };
+const MOMENT: Moment = { dt: 1 / 60, clock: 0, hour: 15.5, day: 1, guests: [], passers: [], away: [], held: new Set() };
 const { pieces, moving } = rental.furnish(ROOM);
 
 function watchBulbs(taken: readonly string[]): string[] {

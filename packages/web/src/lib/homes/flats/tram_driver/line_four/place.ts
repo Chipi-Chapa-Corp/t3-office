@@ -335,6 +335,7 @@ class LineFour {
 }
 
 export default {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: () => ({

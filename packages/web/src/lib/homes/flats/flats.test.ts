@@ -6,6 +6,7 @@ import { BenchStore } from "../../benchStore.ts";
 import { elbowsAround } from "../../people/bystanders.ts";
 import { Crowd } from "../../people/crowd.ts";
 import { emptyFigure } from "../../people/figures.ts";
+import { createSkeleton } from "../../people/skeleton.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { OfficeSoundEngine } from "../../soundEngine.ts";
@@ -37,6 +38,8 @@ function visit() {
   const sounds = new OfficeSoundEngine();
   const played = vi.spyOn(sounds, "play");
   const crowd = new Crowd(async () => emptyFigure());
+  const skeleton = createSkeleton("");
+  const gate = { prepare: () => undefined, enter: () => undefined };
   const entered = vi.spyOn(crowd, "enter");
   const residents = new Residents();
   const { stage: things, wares } = standWith([]);
@@ -46,7 +49,7 @@ function visit() {
   };
   const wait = async (seconds: number, at: readonly [number, number], hour = 12) => {
     const spot = spotAt(at);
-    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate: { prepare: () => undefined, enter: () => undefined }, wares, things };
+    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null, look: "", skeleton, elsewhere: null }], selfId: "you", sounds, benches, crowd, gate, wares, things };
     for (let time = 0; time < seconds; time += 1 / 20) {
       clock += 1 / 20;
       venues.step({ ...frame, clock });

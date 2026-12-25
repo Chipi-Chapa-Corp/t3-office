@@ -1,16 +1,19 @@
 import type { Bench } from "@t3-office/protocol";
 import * as THREE from "three";
-import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
+import type { Guest, LiveRoom, Moment, Piece, Traveller } from "../venue.ts";
+import { GROWN, shrunk, stand } from "./night_counter/growth.ts";
 import { bendDrinker, drawDose, Footprints, type Print, soundsBetween } from "./effects.ts";
 import { blowFlask } from "./glassware.ts";
-import { BREWS, cupFor, type Dose, doseOf, GRINDS, INGREDIENTS, isFound, mixtureIn, MIXTURES, phaseOf, readMortar, SIPS, titleOf, withFound, writeMortar } from "./mixtures.ts";
+import { BREWS, cupFor, type Dose, doseOf, GRINDS, INGREDIENTS, isFound, mixtureIn, MIXTURES, NEEDED, phaseOf, readMortar, SECRET, SIPS, titleOf, withFound, writeMortar } from "./mixtures.ts";
 import { ease, FLASK_AT, hideAway, jarAngle, MORTAR_AT, placeMixture, placePhial, raised } from "./placing.ts";
+import { GLOBES, isSecret, NIGHT_COUNTER, shineOf } from "./secret.ts";
 import { onCounter, WALL } from "./sizes.ts";
-import { bubbleUp, chirp, firstEver, grindStone, gulp, hiccup, pourPowder } from "./sounds.ts";
+import { bubbleUp, chirp, firstEver, fallAsleep, grindStone, gulp, hiccup, pourPowder } from "./sounds.ts";
 
 export const CUPS = 4;
 const SETTLED = BREWS + 1;
 const POP_SECONDS = 0.7;
+const BRIGHTEST = 0.95;
 
 class Ears {
   readonly #heard = new Map<string, number>();
@@ -28,6 +31,8 @@ export class Mixing {
   readonly #prints = Array.from({ length: CUPS }, () => ({ of: 0, feet: new Footprints() }));
   readonly #drawn = Array.from({ length: CUPS }, () => 0);
   readonly #popped = new Map<number, number>();
+  readonly #shone = [0, 0, 0];
+  #small: ReadonlySet<string> = new Set();
   #settled: string | null = null;
   #found: string | null = null;
 
@@ -36,10 +41,16 @@ export class Mixing {
     room.hang(blowFlask());
   }
 
-  step({ dt, clock, guests, passers }: Moment): void {
+  get #copy(): string {
+    return String(this.#room.room.seed);
+  }
+
+  step({ dt, clock, guests, passers, away }: Moment): void {
     const { notes } = this.#room;
     const cups = Array.from({ length: CUPS }, (_, k) => notes.read(`cup${k}`));
     this.#stage(notes.read("mortar"), clock);
+    this.#blink(clock);
+    this.#shrink(away);
     this.#collect(notes.read("found"), clock);
     cups.forEach((cup, k) => this.#carry(k, cup, doseOf(cup, clock), [...guests, ...passers], clock, dt));
     const you = guests.find(({ isYou }) => isYou);
@@ -61,11 +72,26 @@ export class Mixing {
     for (const [mover, piece] of Object.entries(placeMixture(note, clock))) move(mover, piece);
   }
 
+  #blink(clock: number): void {
+    GLOBES.forEach(({ tint }, i) => {
+      const shine = shineOf(i, clock) * BRIGHTEST;
+      if (shine !== this.#shone[i]) this.#room.signal(`globe${i}`, tint, shine);
+      this.#shone[i] = shine;
+    });
+  }
+
+  #shrink(away: readonly Traveller[]): void {
+    const small = new Map(away.filter(({ place, copy }) => place === NIGHT_COUNTER && copy === this.#copy).map((traveller) => [`small_${traveller.id}`, traveller]));
+    for (const key of this.#small) if (!small.has(key)) this.#room.cast(key, null);
+    for (const [key, { id, at, facing }] of small) this.#room.cast(key, { like: id, place: stand(shrunk(at), facing + Math.PI, 1 / GROWN) });
+    this.#small = new Set(small.keys());
+  }
+
   #collect(note: Bench | null, clock: number): void {
     const found = note?.work ?? "";
     if (this.#ears.isNews("found", note)) this.#room.play(firstEver, [0, WALL.up + 0.7, this.#room.room.back]);
     if (found !== this.#found) {
-      MIXTURES.forEach((_, i) => {
+      [...MIXTURES, SECRET].forEach((_, i) => {
         if (!isFound(found, i) || isFound(this.#found ?? "", i)) return;
         this.#popped.set(i, this.#found === null ? -Infinity : clock);
       });
@@ -114,21 +140,37 @@ export class Mixing {
     if (phase === "filling") {
       INGREDIENTS.forEach(({ name }, jar) => {
         if (mortar.jars.includes(String(jar))) return;
-        offer({ at: raised(onCounter(jarAngle(jar)), 0.2), verb: `Add ${name}`, press: () => notes.write("mortar", writeMortar({ ...mortar, jars: `${mortar.jars}${jar}` })) });
+        const jars = `${mortar.jars}${jar}`;
+        offer({ at: raised(onCounter(jarAngle(jar)), 0.2), verb: `Add ${name}`, press: () => notes.write("mortar", writeMortar({ ...mortar, jars, isSecret: jars.length === NEEDED && isSecret(jars, clock) })) });
       });
     }
     if (phase === "grinding") offer({ at: raised(MORTAR_AT, 0.3), verb: "Grind", press: () => notes.write("mortar", writeMortar({ ...mortar, grinds: mortar.grinds + 1 })) });
+    if (mortar.isSecret) this.#room.prepare(NIGHT_COUNTER);
     if (phase !== "ready") return;
+    const found = notes.read("found")?.work ?? "";
+    const sip = () => notes.write("mortar", writeMortar({ ...mortar, sips: mortar.sips - 1 }));
+    if (mortar.isSecret) {
+      offer({
+        at: raised(FLASK_AT, 0.3),
+        verb: "Drink what ran up the glass",
+        press: () => {
+          if (!isFound(found, SECRET)) notes.write("found", withFound(found, SECRET));
+          sip();
+          this.#room.play(fallAsleep, you.at);
+          this.#room.enter(NIGHT_COUNTER, this.#copy);
+        },
+      });
+      return;
+    }
     const mixture = mixtureIn(mortar);
     offer({
       at: raised(FLASK_AT, 0.3),
       verb: `Drink the ${titleOf(mixture)}`,
       press: () => {
-        const found = notes.read("found")?.work ?? "";
         const number = MIXTURES.indexOf(mixture);
         notes.write(`cup${cupFor(you.id, cups, clock)}`, mixture);
         if (!isFound(found, number)) notes.write("found", withFound(found, number));
-        notes.write("mortar", writeMortar({ ...mortar, sips: mortar.sips - 1 }));
+        sip();
       },
     });
   }

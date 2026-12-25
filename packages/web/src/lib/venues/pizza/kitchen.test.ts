@@ -25,7 +25,7 @@ function openPizzeria() {
   const running = cook(live, [-1, 0, -4.7], { table: TABLEWARE, tallies: [] });
   const at = (seat: string): Guest => ({ id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat, isYou: true });
   const wait = (seconds: number, seat: string, held: readonly string[] = [], frame = FRAME) => {
-    for (const until = clock + seconds - frame / 2; clock < until; clock += frame) running.step({ dt: frame, clock, hour: 12, day: 1, guests: [at(seat)], passers: [], held: new Set(held) });
+    for (const until = clock + seconds - frame / 2; clock < until; clock += frame) running.step({ dt: frame, clock, hour: 12, day: 1, guests: [at(seat)], passers: [], away: [], held: new Set(held) });
   };
   const tap = (code: string, seat: string, seconds = 0.5) => {
     wait(FRAME, seat, [code]);

@@ -212,7 +212,7 @@ class Visit {
     for (let i = 0; i < seconds * 30; i += 1) {
       this.clock += 1 / 30;
       this.deeds.length = 0;
-      const moment: Moment = { dt: 1 / 30, clock: this.clock, hour: hour + ((this.clock - NOON) % DAY) / 3600, day: 1, guests: [ann], passers: [], held: new Set() };
+      const moment: Moment = { dt: 1 / 30, clock: this.clock, hour: hour + ((this.clock - NOON) % DAY) / 3600, day: 1, guests: [ann], passers: [], away: [], held: new Set() };
       this.#running.step(moment);
     }
     return this;

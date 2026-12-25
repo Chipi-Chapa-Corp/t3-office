@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, GLOW_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
-import { flatAt, grain, hoop, knob, LIFT, paper, print, radiusOf, roundAt, spun, stroke } from "./handwork.ts";
+import { cutGlass, flatAt, grain, hoop, knob, LIFT, paper, print, radiusOf, roundAt, spun, stroke } from "./handwork.ts";
 import { INGREDIENTS, SIPS } from "./mixtures.ts";
 import { CORK, GILT, GLASS, GLAZED, INK, LABEL, MARBLE, POLISHED, PORCELAIN, THICK_GLASS, VEIN } from "./palette.ts";
 import { FLASK, MORTAR } from "./sizes.ts";
@@ -29,19 +29,19 @@ function shelfLabel(a: Carver, radius: number, middle: number, width: number): v
   for (const [z, half, thick] of [[0.01, 0.024, 0.0045], [-0.003, 0.017, 0.0026], [-0.012, 0.02, 0.0018]] as const) stroke(a, [[-half, middle + z], [0, middle + z], [half, middle + z]], thick, INK, ink);
 }
 
+const CUT = [blend(GLASS, WHITE, 0.75), blend(GLASS, THICK_GLASS, 0.35), blend(GLASS, WHITE, 0.3)] as const;
+
 export const WARES = {
   counter_jar: () => {
     const a = new Carver(9121, 0.08);
-    a.good("jar", () => {
-      turned(a, [[0, 0], [0.073, 0], [0.081, 0.004], [0.082, 0.013], [0.077, 0.021], [0.075, 0.024]], [0, 0, 0], PORCELAIN, 26, GLAZED);
-      turned(a, JAR, [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
-      const radiusAt = radiusOf(JAR, LIFT);
-      for (const [low, high] of [[0.036, 0.041], [0.196, 0.201]] as const) turned(a, [[radiusAt(low), low], [radiusAt(high), high]], [0, 0, 0], GILT, 26, POLISHED);
-      turned(a, [[0.068, 0.225], [0.0655, 0.231], [0.0655, 0.239]], [0, 0, 0], blend(PORCELAIN, INK, 0.35), 26, GLAZED);
-      turned(a, [[0.066, 0.237], [0.0765, 0.239], [0.0785, 0.243], [0.0765, 0.248], [0.07, 0.251]], [0, 0, 0], PORCELAIN, 26, GLAZED);
-      turned(a, [[0.07, 0.251], [0.066, 0.263], [0.053, 0.278], [0.034, 0.289], [0.013, 0.294]], [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
-      turned(a, [[0.0135, 0.292], [0.0095, 0.3], [0.0115, 0.306], [0.0205, 0.315], [0.0215, 0.327], [0.012, 0.34], [0, 0.343]], [0, 0, 0], GILT, 14, POLISHED);
-    });
+    turned(a, [[0, 0], [0.073, 0], [0.081, 0.004], [0.082, 0.013], [0.077, 0.021], [0.075, 0.024]], [0, 0, 0], PORCELAIN, 26, GLAZED);
+    turned(a, JAR, [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
+    const radiusAt = radiusOf(JAR, LIFT);
+    for (const [low, high] of [[0.036, 0.041], [0.196, 0.201]] as const) turned(a, [[radiusAt(low), low], [radiusAt(high), high]], [0, 0, 0], GILT, 26, POLISHED);
+    turned(a, [[0.068, 0.225], [0.0655, 0.231], [0.0655, 0.239]], [0, 0, 0], blend(PORCELAIN, INK, 0.35), 26, GLAZED);
+    turned(a, [[0.066, 0.237], [0.0765, 0.239], [0.0785, 0.243], [0.0765, 0.248], [0.07, 0.251]], [0, 0, 0], PORCELAIN, 26, GLAZED);
+    turned(a, [[0.07, 0.251], [0.066, 0.263], [0.053, 0.278], [0.034, 0.289], [0.013, 0.294]], [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
+    turned(a, [[0.0135, 0.292], [0.0095, 0.3], [0.0115, 0.306], [0.0205, 0.315], [0.0215, 0.327], [0.012, 0.34], [0, 0.343]], [0, 0, 0], GILT, 14, POLISHED);
     return a;
   },
   jar_label_0: () => jarLabel(0),
@@ -108,12 +108,12 @@ export const WARES = {
       if (isSip) print(a, `${i / 2}`, 0.017, { ...glass, spotOf: (x, up) => glass.spotOf(x + 0.021, up) }, z - 0.002, LABEL);
     }
     a.at([-radius - 0.004, 0, foot + 0.045], [0, -UP, 0], () => {
-      turned(a, [[0.016, -0.004], [0.017, 0.006], [0.0095, 0.009], [0.0095, 0.034], [0.0125, 0.037], [0.0125, 0.056], [0.0075, 0.06], [0, 0.061]], [0, 0, 0], BRASS, 12, POLISHED);
+      turned(a, [[0.016, -0.004], [0.017, 0.006], [0.0095, 0.009], [0.0095, 0.018], [0.0115, 0.02], [0.0115, 0.034], [0.0075, 0.037], [0, 0.038]], [0, 0, 0], BRASS, 12, POLISHED);
     });
-    a.tube([[-radius - 0.05, 0, foot + 0.042], [-radius - 0.053, 0, foot + 0.02], [-radius - 0.055, 0, foot - 0.004]], 0.0068, BRASS, 7, POLISHED);
-    a.cylinder(0.0045, 0.024, [-radius - 0.05, 0, foot + 0.05], BRASS, 0, 8, POLISHED);
-    a.box([0.011, 0.05, 0.0075], [-radius - 0.05, 0, foot + 0.077], GILT, 0.003, { ...POLISHED, turn: [0, 0, 0.5] });
-    return a;
+    a.tube([[-radius - 0.031, 0, foot + 0.042], [-radius - 0.033, 0, foot + 0.02], [-radius - 0.034, 0, foot - 0.004]], 0.0068, BRASS, 7, POLISHED);
+    a.cylinder(0.0045, 0.024, [-radius - 0.031, 0, foot + 0.05], BRASS, 0, 8, POLISHED);
+    a.box([0.011, 0.05, 0.0075], [-radius - 0.031, 0, foot + 0.077], GILT, 0.003, { ...POLISHED, turn: [0, 0, 0.5] });
+    return a.standAs([{ x: 0, z: 0, halfW: 0, halfD: 0, round: 0.142, bottom: 0, top: ring }]);
   },
   flask_liquid: () => {
     const a = new Carver(9126, 0);
@@ -162,7 +162,7 @@ export const WARES = {
       turned(a, [[0.053, 0.012], [0.053, 0.135], [0.0525, 0.14]], [0, 0, 0], SHADED, 20, { ...PAINTED, foot: WHITE });
       turned(a, [[0.0525, 0.14], [0.048, 0.157], [0.033, 0.172], [0.021, 0.182], [0.019, 0.202]], [0, 0, 0], GLASS, 20, GLAZED);
       turned(a, [[0.019, 0.202], [0.029, 0.204], [0.0305, 0.21], [0.027, 0.2145], [0.014, 0.2145]], [0, 0, 0], THICK_GLASS, 18, GLAZED);
-      a.lathe([[0.014, 0.213], [0.012, 0.219], [0.023, 0.231], [0.023, 0.243], [0.012, 0.254], [0, 0.256]], [0, 0, 0], blend(GLASS, WHITE, 0.4), 8, { ...GLAZED, smooth: 5 });
+      cutGlass(a, [[0.013, 0.213], [0.023, 0.226], [0.023, 0.241], [0.011, 0.253], [0.001, 0.255]], 8, CUT);
       shelfLabel(a, 0.053 + LIFT, 0.076, 0.07);
     });
     return a;
@@ -185,7 +185,8 @@ export const WARES = {
       for (let i = 0; i < 10; i += 1) a.at([0, 0, 0], [0, 0, (i / 10) * TAU], () => a.lathe([[0.012, 0], [0, 0.026]], [0.083, 0, 0.442], GILT, 4, { ...POLISHED, turn: [0, 0.35, 0], stretch: [0.5, 1, 1] }));
       turned(a, [[0.05, 0.438], [0.034, 0.458], [0.029, 0.482], [0.031, 0.496]], [0, 0, 0], GLASS, 20, GLAZED);
       turned(a, [[0.03, 0.494], [0.041, 0.497], [0.043, 0.504], [0.038, 0.509], [0.022, 0.509]], [0, 0, 0], THICK_GLASS, 20, GLAZED);
-      a.lathe([[0.02, 0.507], [0.017, 0.518], [0.044, 0.545], [0.05, 0.566], [0.037, 0.6], [0.014, 0.632], [0.017, 0.64], [0, 0.66]], [0, 0, 0], 0xdcf3ef, 8, { ...GLAZED, smooth: 4, foot: GLASS });
+      turned(a, [[0.021, 0.507], [0.016, 0.513], [0.019, 0.52]], [0, 0, 0], THICK_GLASS, 20, GLAZED);
+      cutGlass(a, [[0.019, 0.519], [0.043, 0.541], [0.051, 0.566], [0.043, 0.592], [0.028, 0.617], [0.011, 0.638], [0.001, 0.656]], 10, CUT);
     });
     return a;
   },

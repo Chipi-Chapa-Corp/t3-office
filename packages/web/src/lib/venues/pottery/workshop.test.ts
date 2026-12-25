@@ -55,7 +55,7 @@ class Watcher {
       direct: (at) => {
         this.keeperAt = at;
       },
-      hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
+      hang: ignore, cast: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
       inRoom: ({ x, y, z }) => [x, y, z],
     };
     this.#running = openWorkshop(live, { nth: 0, strength: 5 }, { tubs: [], racks: [] });
@@ -65,7 +65,7 @@ class Watcher {
     this.#clock = clock;
     this.deeds = [];
     const guests = Object.entries(seats).map(([id, seat]): Guest => ({ id, name: id, seat, at: WHEELS[0]!, facing: 0, isYou: id === this.#name }));
-    this.#running.step({ dt: FRAME, clock, hour: 12, day: 1, guests, passers: [], held: new Set(keys) });
+    this.#running.step({ dt: FRAME, clock, hour: 12, day: 1, guests, passers: [], away: [], held: new Set(keys) });
   }
 
   widthOfClay(wheel: number): number {

@@ -41,7 +41,7 @@ function openShop() {
     for (const until = clock + seconds; clock < until; clock += FRAME) {
       deeds = [];
       const guest: Guest = { id, name: id, at, facing: 0, seat: null, isYou: true };
-      laundering.step({ dt: FRAME, clock, hour: 12, day: 1, guests: [guest], passers: [], held: new Set() });
+      laundering.step({ dt: FRAME, clock, hour: 12, day: 1, guests: [guest], passers: [], away: [], held: new Set() });
     }
   };
   const press = (verb: RegExp, at: Vec, id = "ann") => {

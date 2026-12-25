@@ -1,9 +1,11 @@
-import { BODY_SLAB, type Collider, distanceToCollider, placeSolids, raiseCollider, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
+import { type AvatarState, BODY_SLAB, type Collider, distanceToCollider, ELSEWHERE_X, placeSolids, raiseCollider, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
 import { noteOfPlace } from "../elsewhere/chronicle.ts";
+import { Cast } from "../elsewhere/cast.ts";
 import type { ElsewhereGate } from "../elsewhere/gate.ts";
+import type { Crowd } from "../people/crowd.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -27,7 +29,7 @@ import type { Gaze } from "../world/viewpoint.ts";
 import { findAtHand } from "./atHand.ts";
 import { glazeRoom } from "./panes.ts";
 import { isInside } from "./premises.ts";
-import type { Deed, Errand, Furnishing, Guest, LiveRoom, Moment, Piece, Resident, Ring, Room, Running } from "./venue.ts";
+import type { Deed, Errand, Furnishing, Guest, LiveRoom, Moment, Piece, Resident, Ring, Room, Running, Traveller } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 import { type Spot, Ways } from "./ways.ts";
 
@@ -36,6 +38,7 @@ const STOOPS = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
 const BOARDS = 0x8a6a4c;
+const ELSEWHERE = ELSEWHERE_X * WORLD_SCALE;
 
 export interface Visitor {
   readonly id: string;
@@ -43,6 +46,9 @@ export interface Visitor {
   readonly spot: THREE.Vector3;
   readonly yaw: number;
   readonly seat: string | null;
+  readonly look: string;
+  readonly skeleton: Skeleton;
+  readonly elsewhere: AvatarState["elsewhere"];
 }
 
 export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"> {
@@ -51,6 +57,7 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
   readonly benches: BenchStore;
+  readonly crowd: Crowd;
   readonly gate: Pick<ElsewhereGate, "prepare" | "enter">;
   readonly wares: WaresDesk;
   readonly things: ThingStage;
@@ -170,6 +177,8 @@ export class LivingVenue {
   readonly #air: RoomAir;
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
+  readonly #cast = new Cast();
+  readonly #inWorld: THREE.Matrix4;
   #benches: BenchStore;
   #gate: VenueFrame["gate"] | null = null;
   #wares: WaresDesk | null = null;
@@ -184,6 +193,7 @@ export class LivingVenue {
     this.#name = `${name}-${room.seed}`;
     this.shelves = shelves;
     this.#stance = stance;
+    this.#inWorld = new THREE.Matrix4().makeRotationY(stance.rotY).setPosition(stance.x, stance.y, stance.z);
     this.#room = room;
     this.#benches = benches;
     this.#keys = keys;
@@ -233,13 +243,18 @@ export class LivingVenue {
     return isInside(this.#room, this.#inRoom(spot));
   }
 
-  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches, gate, wares }: VenueFrame): void {
+  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches, crowd, gate, wares }: VenueFrame): void {
     [this.#benches, this.#gate, this.#wares, this.#deeds, this.#bends, this.#direction] = [benches, gate, wares, [], new Map(), null];
     const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
     const guests = people.filter(({ at }) => isInside(this.#room, at));
     const passers = people.filter(({ at }) => !isInside(this.#room, at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
-    this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
+    const away = visitors.flatMap(({ id, name, spot: { x, y, z }, yaw, elsewhere }): Traveller[] =>
+      elsewhere ? [{ id, name, place: elsewhere.place, copy: elsewhere.copy, at: [x - ELSEWHERE, y, z], facing: yaw - Math.PI, seat: null, isYou: id === selfId }] : [],
+    );
+    this.#running.step({ dt, clock, hour, day, guests, passers, away, held: this.#held });
+    const originals = new Map(visitors.map((visitor) => [visitor.id, visitor]));
+    this.#cast.step(crowd, this.#inWorld, (guest) => originals.get(guest));
     this.#batch.refine(focus);
     const knocked = benches.get(`${this.#name}-door`);
     this.#errand = this.tenant?.resident.errandAt({ clock, hour, guests, knockedAt: knocked ? knocked.at / 1000 : -Infinity }) ?? null;
@@ -279,12 +294,12 @@ export class LivingVenue {
 
   dispose(): void {
     this.#wares?.display(this, []);
+    this.#cast.dispose();
     for (const fixture of this.#fixtures) fixture.dispose();
   }
 
   #open(batch: KitBatch, still: number, moving: Readonly<Record<string, Piece>>): LiveRoom {
     const movers = new Map(Object.entries(moving).map(([mover, piece], i) => [mover, { index: still + i, piece }]));
-    const inWorld = new THREE.Matrix4().makeRotationY(this.#stance.rotY).setPosition(this.#stance.x, this.#stance.y, this.#stance.z);
     const place = new THREE.Matrix4();
     const spotOf = (at: Vec): Vec => {
       const { x, y, z } = this.#toWorld(at);
@@ -293,7 +308,7 @@ export class LivingVenue {
     const indexOf = (mover: string) => movers.get(mover)!.index;
     return {
       room: this.#room,
-      inWorld,
+      inWorld: this.#inWorld,
       notes: {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
@@ -314,12 +329,12 @@ export class LivingVenue {
         batch.move(index, standPiece(this.#stance, piece));
         movers.set(mover, { index, piece });
       },
-      pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(inWorld, spot)),
+      pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(this.#inWorld, spot)),
       sculpt: (kit, asset) => {
         const sculpture = new KitBatch(kit, [standPiece(this.#stance, { asset, at: [0, 0, 0] })], "shop");
         this.root.add(sculpture.root);
         this.#fixtures.push(sculpture, { root: sculpture.root, dispose: () => kit.geometry.dispose() });
-        return (spot) => sculpture.pose(0, place.multiplyMatrices(inWorld, spot));
+        return (spot) => sculpture.pose(0, place.multiplyMatrices(this.#inWorld, spot));
       },
       signal: (mover, color, state) => batch.signal(indexOf(mover), color, state),
       show: (mover, isShown) => batch.setVisible(indexOf(mover), isShown),
@@ -334,14 +349,15 @@ export class LivingVenue {
       },
       hang: (fixture) => {
         const hook = new THREE.Group().add(fixture.root);
-        inWorld.decompose(hook.position, hook.quaternion, hook.scale);
+        this.#inWorld.decompose(hook.position, hook.quaternion, hook.scale);
         this.#fixtures.push(fixture);
         this.root.add(hook);
       },
       inRoom: (spot) => this.#inRoom(spot),
       prepare: (place) => this.#gate?.prepare(place),
       noteFrom: (place, copy, name) => this.#benches.get(noteOfPlace(place, copy, name)),
-      enter: (place, copy) => this.#gate?.enter(place, copy),
+      enter: (place, copy) => this.#gate?.enter(place, copy, this.#stance),
+      cast: (key, figure) => this.#cast.set(key, figure),
     };
   }
 

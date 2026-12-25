@@ -7,6 +7,8 @@ import { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
 import { STEP_UP_HEIGHT } from "../collisions.ts";
 import type { Surroundings } from "../offers/offer.ts";
+import { Crowd } from "../people/crowd.ts";
+import { createSkeleton } from "../people/skeleton.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
@@ -101,7 +103,7 @@ function addressOf({ name, trade, hall }: VenueFront): Address {
 
 function frameAt(shop: Stance, away: number, things: ThingStage): VenueFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
-  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), gate: { prepare: () => undefined, enter: () => undefined }, wares: { ...NO_WARES, display: () => undefined }, things };
+  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), crowd: new Crowd(async () => new THREE.BufferGeometry()), gate: { prepare: () => undefined, enter: () => undefined }, wares: { ...NO_WARES, display: () => undefined }, things };
 }
 
 function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): LivingVenue {
@@ -209,7 +211,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const address = addressOf(front);
     const { stance: shop, room, walls } = address;
     const offered: Deed[] = [];
-    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
+    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() });
     const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null });
     living.step(frameAt(shop, 0, standWith([]).stage));
     const reached = findReachable(address, [...walls, ...living.colliders.all]);
@@ -245,7 +247,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const watch = (from: number) => {
       const seen = new Map<string, Piece>();
       const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
-      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], held: new Set() };
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() };
       for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
       running.step({ ...moment, clock: 1000 });
       return seen;
@@ -357,6 +359,7 @@ describe("the venues of the town", () => {
     });
     const town = drawTown({ ...createMap(3, 3), quarters: ["the-mile"] });
     const { stage } = standWith([]);
+    const skeleton = createSkeleton("");
     const visited: string[] = [];
     const idle: string[] = [];
     const isIdle = (shop: Shop | Hall): boolean => {
@@ -368,7 +371,7 @@ describe("the venues of the town", () => {
           for (const y of [shop.y, shop.y - deep + 0.05]) {
             const { x, z } = toWorldSpot(shop, across, out);
             const spot = new THREE.Vector3(x, y, z);
-            venues.step({ ...frameAt(shop, -1, stage), selfId: "you", visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }] });
+            venues.step({ ...frameAt(shop, -1, stage), selfId: "you", visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null, look: "", skeleton, elsewhere: null }] });
             if (offerDeed({ self: { angle: 0, sittingOnId: null }, feet: spot, freeSeat: null, place: town } as unknown as Surroundings)) return false;
           }
         }
